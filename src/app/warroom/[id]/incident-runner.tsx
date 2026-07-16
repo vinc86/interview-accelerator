@@ -171,13 +171,13 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     if (phase === "solution" && solutionData) {
       const incidentConcepts = getConceptsForIncident(incident.id);
       const conceptIds = incidentConcepts.map((c) => c.id);
-      const newIds = discoverConcepts(conceptIds);
-
-      if (newIds.length > 0) {
-        const discovered = incidentConcepts.filter((c) => newIds.includes(c.id));
-        setNewlyDiscovered(discovered);
-        setShowDiscoveryToast(true);
-      }
+      discoverConcepts(conceptIds).then((newIds) => {
+        if (newIds.length > 0) {
+          const discovered = incidentConcepts.filter((c) => newIds.includes(c.id));
+          setNewlyDiscovered(discovered);
+          setShowDiscoveryToast(true);
+        }
+      });
     }
   }, [phase, solutionData, incident.id]);
 
@@ -893,7 +893,7 @@ ${commit.diff}`,
           <div className="mt-6">
             <Terminal
               commands={terminalCommands}
-              hint="Try: git log, git show <hash>, or git blame <file>"
+              usage="git log, git show <hash>, or git blame <file>"
             />
           </div>
         </div>
