@@ -80,6 +80,8 @@
   --lock-purchase: var(--primary-text);
 
   --ring: #ff7733;
+
+  --terminal-bg: #1a1a1a; /* warroom terminal: slightly lighter than background */
 }
 
 @theme inline {
@@ -113,6 +115,7 @@
   --color-lock-completion: var(--lock-completion);
   --color-lock-purchase: var(--lock-purchase);
   --color-ring: var(--ring);
+  --color-terminal-bg: var(--terminal-bg);
 
   /* tipografia — Poppins solo per heading, e solo 500 */
   --font-display: "Poppins", ui-sans-serif, system-ui, sans-serif;
