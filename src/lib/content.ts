@@ -1,0 +1,268 @@
+import { readFile, readdir } from "fs/promises";
+import { join } from "path";
+import type {
+  ContentMeta,
+  InterviewScenario,
+  CalibrationItem,
+  ContentIndex,
+  ScenarioBlock,
+  WarRoomIncident,
+  WarRoomIncidentPreview,
+} from "@/types/content";
+
+const CONTENT_DIR = join(process.cwd(), "content");
+
+export class ContentLoadError extends Error {
+  constructor(
+    message: string,
+    public readonly code: "NOT_FOUND" | "PARSE_ERROR" | "VALIDATION_ERROR"
+  ) {
+    super(message);
+    this.name = "ContentLoadError";
+  }
+}
+
+async function loadJsonFile<T>(path: string): Promise<T> {
+  try {
+    const raw = await readFile(path, "utf-8");
+    return JSON.parse(raw) as T;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new ContentLoadError(`Content not found: ${path}`, "NOT_FOUND");
+    }
+    throw new ContentLoadError(
+      `Failed to parse content: ${path}`,
+      "PARSE_ERROR"
+    );
+  }
+}
+
+export async function getScenario(
+  id: string,
+  hasAccess: boolean
+): Promise<InterviewScenario> {
+  const scenario = await loadJsonFile<InterviewScenario>(
+    join(CONTENT_DIR, "scenarios", `${id}.json`)
+  );
+
+  if (!scenario.free && !hasAccess) {
+    return {
+      ...scenario,
+      exercises: [],
+      modelAnswer: undefined,
+      postMortem: undefined,
+      briefing: scenario.briefing.slice(0, 200) + "...",
+    };
+  }
+
+  return scenario;
+}
+
+export async function getCalibrationItem(
+  rung: number
+): Promise<CalibrationItem> {
+  const items = await listCalibrationItems();
+  const item = items.find((i) => i.rung === rung);
+  if (!item) {
+    throw new ContentLoadError(
+      `Calibration rung ${rung} not found`,
+      "NOT_FOUND"
+    );
+  }
+  return loadJsonFile<CalibrationItem>(
+    join(CONTENT_DIR, "calibration", `${item.id}.json`)
+  );
+}
+
+export async function listScenarios(
+  hasAccess: boolean
+): Promise<ContentIndex["scenarios"]> {
+  const index = await loadContentIndex();
+
+  return index.scenarios.map((s) => ({
+    ...s,
+    free: s.free || hasAccess,
+  }));
+}
+
+export async function listCalibrationItems(): Promise<
+  ContentIndex["calibration"]
+> {
+  const index = await loadContentIndex();
+  return index.calibration;
+}
+
+export async function listScenariosByBlock(
+  block: ScenarioBlock,
+  hasAccess: boolean
+): Promise<ContentIndex["scenarios"]> {
+  const scenarios = await listScenarios(hasAccess);
+  return scenarios.filter((s) => s.block === block);
+}
+
+// ============================================================================
+// War Room Incidents
+// ============================================================================
+
+export async function getIncident(
+  slug: string,
+  hasAccess: boolean
+): Promise<WarRoomIncident | WarRoomIncidentPreview> {
+  const incident = await loadJsonFile<WarRoomIncident>(
+    join(CONTENT_DIR, "warroom", `${slug}.json`)
+  );
+
+  // If user doesn't have access and incident is not free, return preview only
+  if (!incident.free && !hasAccess) {
+    return {
+      id: incident.id,
+      slug: incident.slug,
+      title: incident.title,
+      summary: incident.summary,
+      level: incident.level,
+      durationMin: incident.durationMin,
+      tags: incident.tags,
+      free: incident.free,
+    } satisfies WarRoomIncidentPreview;
+  }
+
+  return incident;
+}
+
+export async function getIncidentPhaseData(
+  slug: string,
+  phase: "hunt" | "diagnose" | "fix" | "solution",
+  hasAccess: boolean
+): Promise<Partial<WarRoomIncident> | null> {
+  if (!hasAccess) return null;
+
+  const incident = await loadJsonFile<WarRoomIncident>(
+    join(CONTENT_DIR, "warroom", `${slug}.json`)
+  );
+
+  if (!incident.free && !hasAccess) return null;
+
+  // Return only the data needed for the requested phase
+  // This prevents solution/postMortem from being in the initial payload
+  switch (phase) {
+    case "hunt":
+      return {
+        files: incident.files,
+        gitHistory: incident.gitHistory,
+        findTheBug: incident.findTheBug,
+      };
+    case "diagnose":
+      return {
+        rootCause: incident.rootCause,
+      };
+    case "fix":
+      return {
+        fixChoice: incident.fixChoice,
+      };
+    case "solution":
+      return {
+        solution: incident.solution,
+        postMortem: incident.postMortem,
+      };
+    default:
+      return null;
+  }
+}
+
+export async function listIncidents(
+  hasAccess: boolean
+): Promise<WarRoomIncidentPreview[]> {
+  const index = await loadContentIndex();
+
+  return (index.warroom || []).map((i) => ({
+    ...i,
+    free: i.free || hasAccess,
+  }));
+}
+
+async function loadContentIndex(): Promise<ContentIndex> {
+  try {
+    return await loadJsonFile<ContentIndex>(
+      join(CONTENT_DIR, "index.json")
+    );
+  } catch {
+    return {
+      scenarios: [],
+      calibration: [],
+      lastUpdated: new Date().toISOString(),
+    };
+  }
+}
+
+export async function rebuildContentIndex(): Promise<ContentIndex> {
+  const scenarios: ContentIndex["scenarios"] = [];
+  const calibration: ContentIndex["calibration"] = [];
+  const warroom: ContentIndex["warroom"] = [];
+
+  try {
+    const scenarioFiles = await readdir(join(CONTENT_DIR, "scenarios"));
+    for (const file of scenarioFiles) {
+      if (!file.endsWith(".json")) continue;
+      const scenario = await loadJsonFile<InterviewScenario>(
+        join(CONTENT_DIR, "scenarios", file)
+      );
+      scenarios.push({
+        id: scenario.id,
+        title: scenario.title,
+        block: scenario.block,
+        difficulty: scenario.difficulty,
+        free: scenario.free ?? false,
+      });
+    }
+  } catch {
+    // No scenarios directory yet
+  }
+
+  try {
+    const calibrationFiles = await readdir(join(CONTENT_DIR, "calibration"));
+    for (const file of calibrationFiles) {
+      if (!file.endsWith(".json")) continue;
+      const item = await loadJsonFile<CalibrationItem>(
+        join(CONTENT_DIR, "calibration", file)
+      );
+      calibration.push({
+        id: item.id,
+        rung: item.rung,
+        title: item.title,
+      });
+    }
+  } catch {
+    // No calibration directory yet
+  }
+
+  try {
+    const warroomFiles = await readdir(join(CONTENT_DIR, "warroom"));
+    for (const file of warroomFiles) {
+      if (!file.endsWith(".json")) continue;
+      const incident = await loadJsonFile<WarRoomIncident>(
+        join(CONTENT_DIR, "warroom", file)
+      );
+      warroom.push({
+        id: incident.id,
+        slug: incident.slug,
+        title: incident.title,
+        summary: incident.summary,
+        level: incident.level,
+        durationMin: incident.durationMin,
+        tags: incident.tags,
+        free: incident.free,
+      });
+    }
+  } catch {
+    // No warroom directory yet
+  }
+
+  calibration.sort((a, b) => a.rung - b.rung);
+
+  return {
+    scenarios,
+    calibration,
+    warroom,
+    lastUpdated: new Date().toISOString(),
+  };
+}
