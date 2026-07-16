@@ -1,0 +1,513 @@
+#!/usr/bin/env npx tsx
+/**
+ * Content Validator — deterministic gate for all generated/authored content
+ * Run: npx tsx scripts/validate-content.ts [path]
+ * If path is omitted, validates all content in content/
+ */
+
+import { readFile, readdir, stat } from "fs/promises";
+import { join, basename } from "path";
+
+const CONTENT_DIR = join(process.cwd(), "content");
+
+type ValidationResult = {
+  file: string;
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+};
+
+const VALID_TYPES = ["interview-scenario", "calibration-item", "lesson", "quiz", "warroom-incident"];
+const VALID_BLOCKS = ["A", "B", "C"];
+const VALID_DIFFICULTIES = ["junior", "mid", "senior", "staff"];
+const VALID_INCIDENT_LEVELS = ["mid", "senior"];
+const VALID_SEVERITIES = ["low", "medium", "high", "critical"];
+const VALID_EXERCISE_TYPES = [
+  "ORDER",
+  "PREDICT",
+  "IDENTIFY",
+  "CLASSIFY",
+  "FIX",
+  "SCENARIO",
+  "VERBAL",
+];
+
+// Tags that telegraph the fix mechanism — guardrail, not guarantee
+const MECHANISM_TAG_BLOCKLIST = [
+  "useEffect",
+  "cleanup",
+  "closure",
+  "unsubscribe",
+  "memo",
+  "useMemo",
+  "useCallback",
+  "AbortController",
+  "removeEventListener",
+];
+
+function validateScenario(data: unknown, errors: string[], warnings: string[]) {
+  const scenario = data as Record<string, unknown>;
+
+  if (!scenario.id || typeof scenario.id !== "string") {
+    errors.push("Missing or invalid 'id'");
+  }
+
+  if (!scenario.type || scenario.type !== "interview-scenario") {
+    errors.push("Type must be 'interview-scenario'");
+  }
+
+  if (!scenario.title || typeof scenario.title !== "string") {
+    errors.push("Missing or invalid 'title'");
+  }
+
+  if (!scenario.block || !VALID_BLOCKS.includes(scenario.block as string)) {
+    errors.push(`Invalid 'block': must be one of ${VALID_BLOCKS.join(", ")}`);
+  }
+
+  if (
+    !scenario.difficulty ||
+    !VALID_DIFFICULTIES.includes(scenario.difficulty as string)
+  ) {
+    errors.push(
+      `Invalid 'difficulty': must be one of ${VALID_DIFFICULTIES.join(", ")}`
+    );
+  }
+
+  if (!scenario.briefing || typeof scenario.briefing !== "string") {
+    errors.push("Missing or invalid 'briefing'");
+  } else if ((scenario.briefing as string).length < 100) {
+    warnings.push("Briefing seems too short (< 100 chars)");
+  }
+
+  if (!Array.isArray(scenario.exercises)) {
+    errors.push("Missing or invalid 'exercises' array");
+  } else {
+    (scenario.exercises as unknown[]).forEach((ex, i) => {
+      validateExercise(ex, i, errors, warnings);
+    });
+  }
+
+  if (!scenario.estimatedMinutes || typeof scenario.estimatedMinutes !== "number") {
+    warnings.push("Missing 'estimatedMinutes'");
+  }
+
+  if (scenario.block === "C" && !scenario.rubric) {
+    warnings.push("Block C scenarios should have a rubric for verbal answers");
+  }
+
+  if (scenario.block === "A" && !scenario.postMortem) {
+    warnings.push("Block A scenarios should have a postMortem");
+  }
+}
+
+function validateWarRoomIncident(
+  data: unknown,
+  errors: string[],
+  warnings: string[]
+) {
+  const incident = data as Record<string, unknown>;
+
+  // Basic fields
+  if (!incident.id || typeof incident.id !== "string") {
+    errors.push("Missing or invalid 'id'");
+  }
+  if (!incident.slug || typeof incident.slug !== "string") {
+    errors.push("Missing or invalid 'slug'");
+  }
+  if (!incident.title || typeof incident.title !== "string") {
+    errors.push("Missing or invalid 'title'");
+  }
+  if (!incident.summary || typeof incident.summary !== "string") {
+    errors.push("Missing or invalid 'summary'");
+  }
+  if (!incident.level || !VALID_INCIDENT_LEVELS.includes(incident.level as string)) {
+    errors.push(`Invalid 'level': must be one of ${VALID_INCIDENT_LEVELS.join(", ")}`);
+  }
+  if (typeof incident.durationMin !== "number" || incident.durationMin < 5) {
+    errors.push("'durationMin' must be a number >= 5");
+  }
+  if (typeof incident.free !== "boolean") {
+    errors.push("'free' must be a boolean");
+  }
+
+  // Tags — check blocklist
+  if (!Array.isArray(incident.tags)) {
+    errors.push("Missing or invalid 'tags' array");
+  } else {
+    const blockedTags = (incident.tags as string[]).filter((t) =>
+      MECHANISM_TAG_BLOCKLIST.some((b) => t.toLowerCase() === b.toLowerCase())
+    );
+    if (blockedTags.length > 0) {
+      errors.push(
+        `Tags contain mechanism hints (blocklisted): ${blockedTags.join(", ")}. Tags must describe domain, not fix.`
+      );
+    }
+  }
+
+  // Briefing
+  const briefing = incident.briefing as Record<string, unknown> | undefined;
+  if (!briefing || typeof briefing !== "object") {
+    errors.push("Missing or invalid 'briefing'");
+  } else {
+    if (!VALID_SEVERITIES.includes(briefing.severity as string)) {
+      errors.push(`Invalid briefing.severity: must be one of ${VALID_SEVERITIES.join(", ")}`);
+    }
+    if (!briefing.reportedBy || typeof briefing.reportedBy !== "string") {
+      errors.push("Missing briefing.reportedBy");
+    }
+    if (!briefing.summary || typeof briefing.summary !== "string") {
+      errors.push("Missing briefing.summary");
+    }
+    if (!Array.isArray(briefing.customerReports) || briefing.customerReports.length === 0) {
+      errors.push("briefing.customerReports must be a non-empty array");
+    }
+    if (!Array.isArray(briefing.whatWeKnow) || briefing.whatWeKnow.length === 0) {
+      errors.push("briefing.whatWeKnow must be a non-empty array");
+    }
+    if (!Array.isArray(briefing.mission) || briefing.mission.length === 0) {
+      errors.push("briefing.mission must be a non-empty array");
+    }
+  }
+
+  // Files
+  const files = incident.files as Array<Record<string, unknown>> | undefined;
+  if (!Array.isArray(files) || files.length === 0) {
+    errors.push("'files' must be a non-empty array");
+  }
+
+  // Find the Bug — validate buggyLines exist in file content
+  const findTheBug = incident.findTheBug as Record<string, unknown> | undefined;
+  if (!findTheBug || typeof findTheBug !== "object") {
+    errors.push("Missing 'findTheBug'");
+  } else {
+    const buggyLines = findTheBug.buggyLines as Array<Record<string, unknown>> | undefined;
+    if (!Array.isArray(buggyLines) || buggyLines.length === 0) {
+      errors.push("findTheBug.buggyLines must be a non-empty array");
+    } else if (Array.isArray(files)) {
+      buggyLines.forEach((bl, i) => {
+        const filePath = bl.file as string;
+        const lines = bl.lines as number[];
+        const matchingFile = files.find((f) => f.path === filePath);
+        if (!matchingFile) {
+          errors.push(`findTheBug.buggyLines[${i}]: file "${filePath}" not found in files`);
+        } else if (Array.isArray(lines)) {
+          const content = matchingFile.content as string;
+          const lineCount = content.split("\n").length;
+          lines.forEach((line) => {
+            if (line < 1 || line > lineCount) {
+              errors.push(
+                `findTheBug.buggyLines[${i}]: line ${line} out of range (file has ${lineCount} lines)`
+              );
+            }
+          });
+        }
+      });
+    }
+
+    const scoring = findTheBug.scoring as Record<string, unknown> | undefined;
+    if (!scoring || typeof scoring !== "object") {
+      errors.push("Missing findTheBug.scoring");
+    }
+  }
+
+  // Root Cause
+  const rootCause = incident.rootCause as Record<string, unknown> | undefined;
+  if (!rootCause || typeof rootCause !== "object") {
+    errors.push("Missing 'rootCause'");
+  } else {
+    if (!rootCause.question || typeof rootCause.question !== "string") {
+      errors.push("Missing rootCause.question");
+    }
+    const options = rootCause.options as Array<Record<string, unknown>> | undefined;
+    if (!Array.isArray(options) || options.length < 2) {
+      errors.push("rootCause.options must have at least 2 options");
+    }
+    const correctIndex = rootCause.correctIndex as number;
+    if (typeof correctIndex !== "number") {
+      errors.push("Missing rootCause.correctIndex");
+    } else if (Array.isArray(options) && (correctIndex < 0 || correctIndex >= options.length)) {
+      errors.push(
+        `rootCause.correctIndex ${correctIndex} out of range (${options.length} options)`
+      );
+    }
+  }
+
+  // Fix Choice
+  const fixChoice = incident.fixChoice as Record<string, unknown> | undefined;
+  if (!fixChoice || typeof fixChoice !== "object") {
+    errors.push("Missing 'fixChoice'");
+  } else {
+    if (!fixChoice.question || typeof fixChoice.question !== "string") {
+      errors.push("Missing fixChoice.question");
+    }
+    const options = fixChoice.options as Array<Record<string, unknown>> | undefined;
+    if (!Array.isArray(options) || options.length < 2) {
+      errors.push("fixChoice.options must have at least 2 options");
+    } else {
+      const correctCount = options.filter((o) => o.correct === true).length;
+      if (correctCount !== 1) {
+        errors.push(`fixChoice must have exactly 1 correct option (found ${correctCount})`);
+      }
+
+      // Validate diff format
+      options.forEach((opt, i) => {
+        const diff = opt.diff as string;
+        if (!diff || typeof diff !== "string") {
+          errors.push(`fixChoice.options[${i}]: missing diff`);
+        } else {
+          const lines = diff.split("\n");
+          const hasDiffLines = lines.some(
+            (l) => l.startsWith("+") || l.startsWith("-") || l.startsWith(" ")
+          );
+          if (!hasDiffLines) {
+            warnings.push(
+              `fixChoice.options[${i}]: diff doesn't appear to be valid diff format`
+            );
+          }
+        }
+      });
+    }
+  }
+
+  // Solution
+  const solution = incident.solution as Record<string, unknown> | undefined;
+  if (!solution || typeof solution !== "object") {
+    errors.push("Missing 'solution'");
+  } else {
+    if (!solution.rootCause || typeof solution.rootCause !== "string") {
+      errors.push("Missing solution.rootCause");
+    }
+    if (!solution.explanation || typeof solution.explanation !== "string") {
+      errors.push("Missing solution.explanation");
+    }
+    if (!solution.before || typeof solution.before !== "string") {
+      errors.push("Missing solution.before");
+    }
+    if (!solution.after || typeof solution.after !== "string") {
+      errors.push("Missing solution.after");
+    }
+  }
+
+  // Post-Mortem — the three didactic sections are REQUIRED
+  const postMortem = incident.postMortem as Record<string, unknown> | undefined;
+  if (!postMortem || typeof postMortem !== "object") {
+    errors.push("Missing 'postMortem'");
+  } else {
+    if (!postMortem.incidentSummary || typeof postMortem.incidentSummary !== "string") {
+      errors.push("Missing postMortem.incidentSummary");
+    }
+    if (!Array.isArray(postMortem.timeline) || postMortem.timeline.length === 0) {
+      errors.push("postMortem.timeline must be a non-empty array");
+    }
+    if (!postMortem.rootCause || typeof postMortem.rootCause !== "string") {
+      errors.push("Missing postMortem.rootCause");
+    }
+
+    // Required didactic sections
+    const pattern = postMortem.pattern as string;
+    if (!pattern || typeof pattern !== "string" || pattern.length < 50) {
+      errors.push("postMortem.pattern is required and must be substantial (>= 50 chars)");
+    }
+
+    const whatYouCouldHaveNoticed = postMortem.whatYouCouldHaveNoticed as string[];
+    if (!Array.isArray(whatYouCouldHaveNoticed) || whatYouCouldHaveNoticed.length === 0) {
+      errors.push("postMortem.whatYouCouldHaveNoticed is required and must be non-empty");
+    }
+
+    const whyPlausibleFixesFail = postMortem.whyPlausibleFixesFail as Array<Record<string, unknown>>;
+    if (!Array.isArray(whyPlausibleFixesFail) || whyPlausibleFixesFail.length === 0) {
+      errors.push("postMortem.whyPlausibleFixesFail is required and must be non-empty");
+    } else {
+      whyPlausibleFixesFail.forEach((fix, i) => {
+        if (!fix.option || typeof fix.option !== "string") {
+          errors.push(`postMortem.whyPlausibleFixesFail[${i}]: missing option`);
+        }
+        if (!fix.reason || typeof fix.reason !== "string") {
+          errors.push(`postMortem.whyPlausibleFixesFail[${i}]: missing reason`);
+        }
+      });
+    }
+  }
+}
+
+function validateCalibration(
+  data: unknown,
+  errors: string[],
+  warnings: string[]
+) {
+  const item = data as Record<string, unknown>;
+
+  if (!item.id || typeof item.id !== "string") {
+    errors.push("Missing or invalid 'id'");
+  }
+
+  if (!item.type || item.type !== "calibration-item") {
+    errors.push("Type must be 'calibration-item'");
+  }
+
+  if (typeof item.rung !== "number" || item.rung < 1 || item.rung > 5) {
+    errors.push("'rung' must be a number between 1 and 5");
+  }
+
+  if (!item.exercise) {
+    errors.push("Missing 'exercise'");
+  } else {
+    validateExercise(item.exercise, 0, errors, warnings);
+  }
+}
+
+function validateExercise(
+  ex: unknown,
+  index: number,
+  errors: string[],
+  warnings: string[]
+) {
+  const exercise = ex as Record<string, unknown>;
+  const prefix = `Exercise[${index}]`;
+
+  if (!exercise.id || typeof exercise.id !== "string") {
+    errors.push(`${prefix}: Missing or invalid 'id'`);
+  }
+
+  if (
+    !exercise.type ||
+    !VALID_EXERCISE_TYPES.includes(exercise.type as string)
+  ) {
+    errors.push(
+      `${prefix}: Invalid 'type': must be one of ${VALID_EXERCISE_TYPES.join(", ")}`
+    );
+  }
+
+  if (!exercise.prompt || typeof exercise.prompt !== "string") {
+    errors.push(`${prefix}: Missing or invalid 'prompt'`);
+  }
+
+  if (exercise.type === "SCENARIO" || exercise.type === "FIX") {
+    if (!Array.isArray(exercise.options) || exercise.options.length < 2) {
+      errors.push(`${prefix}: SCENARIO/FIX exercises need at least 2 options`);
+    }
+  }
+
+  if (exercise.type === "VERBAL" && !exercise.timeLimit) {
+    warnings.push(`${prefix}: VERBAL exercises should have a timeLimit`);
+  }
+}
+
+async function validateFile(filePath: string): Promise<ValidationResult> {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  try {
+    const raw = await readFile(filePath, "utf-8");
+    let data: unknown;
+
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return {
+        file: filePath,
+        valid: false,
+        errors: ["Invalid JSON"],
+        warnings: [],
+      };
+    }
+
+    const content = data as Record<string, unknown>;
+    const type = content.type as string;
+
+    if (!type || !VALID_TYPES.includes(type)) {
+      errors.push(`Invalid content type: ${type}`);
+    } else if (type === "interview-scenario") {
+      validateScenario(data, errors, warnings);
+    } else if (type === "calibration-item") {
+      validateCalibration(data, errors, warnings);
+    } else if (type === "warroom-incident") {
+      validateWarRoomIncident(data, errors, warnings);
+    }
+
+    return {
+      file: filePath,
+      valid: errors.length === 0,
+      errors,
+      warnings,
+    };
+  } catch (err) {
+    return {
+      file: filePath,
+      valid: false,
+      errors: [`Failed to read file: ${(err as Error).message}`],
+      warnings: [],
+    };
+  }
+}
+
+async function validateDirectory(dirPath: string): Promise<ValidationResult[]> {
+  const results: ValidationResult[] = [];
+
+  try {
+    const entries = await readdir(dirPath);
+    for (const entry of entries) {
+      const entryPath = join(dirPath, entry);
+      const entryStat = await stat(entryPath);
+
+      if (entryStat.isDirectory()) {
+        results.push(...(await validateDirectory(entryPath)));
+      } else if (entry.endsWith(".json") && entry !== "index.json") {
+        results.push(await validateFile(entryPath));
+      }
+    }
+  } catch {
+    // Directory doesn't exist
+  }
+
+  return results;
+}
+
+async function main() {
+  const targetPath = process.argv[2] || CONTENT_DIR;
+  const targetStat = await stat(targetPath).catch(() => null);
+
+  let results: ValidationResult[];
+
+  if (!targetStat) {
+    console.log("No content directory found. Nothing to validate.");
+    process.exit(0);
+  }
+
+  if (targetStat.isDirectory()) {
+    results = await validateDirectory(targetPath);
+  } else {
+    results = [await validateFile(targetPath)];
+  }
+
+  if (results.length === 0) {
+    console.log("No content files found to validate.");
+    process.exit(0);
+  }
+
+  let hasErrors = false;
+
+  for (const result of results) {
+    const relPath = result.file.replace(process.cwd() + "/", "");
+
+    if (result.valid && result.warnings.length === 0) {
+      console.log(`✓ ${relPath}`);
+    } else if (result.valid) {
+      console.log(`⚠ ${relPath}`);
+      result.warnings.forEach((w) => console.log(`  warning: ${w}`));
+    } else {
+      console.log(`✗ ${relPath}`);
+      result.errors.forEach((e) => console.log(`  error: ${e}`));
+      result.warnings.forEach((w) => console.log(`  warning: ${w}`));
+      hasErrors = true;
+    }
+  }
+
+  console.log(
+    `\nValidated ${results.length} file(s): ${results.filter((r) => r.valid).length} valid, ${results.filter((r) => !r.valid).length} invalid`
+  );
+
+  process.exit(hasErrors ? 1 : 0);
+}
+
+main();
