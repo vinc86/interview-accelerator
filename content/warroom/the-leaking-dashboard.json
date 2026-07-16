@@ -1,0 +1,213 @@
+{
+  "id": "memory-leak-react",
+  "slug": "the-leaking-dashboard",
+  "type": "warroom-incident",
+  "title": "The Leaking Dashboard",
+  "summary": "A React dashboard's memory usage grows unbounded over time. Users report the tab crashes after a few hours.",
+  "level": "senior",
+  "durationMin": 25,
+  "tags": ["React", "SPA", "production", "memory"],
+  "free": false,
+  "createdAt": "2026-07-16",
+  "updatedAt": "2026-07-16",
+
+  "briefing": {
+    "severity": "high",
+    "reportedBy": "Customer Success",
+    "environment": "Production",
+    "timeOfFirstReport": "Monday 09:15 CET",
+    "summary": "Multiple enterprise customers have reported that the analytics dashboard becomes unresponsive after being left open for extended periods (2-4 hours). Chrome's Task Manager shows memory usage climbing from ~150MB to over 2GB before the tab crashes.",
+    "customerReports": [
+      "\"The dashboard freezes every couple of hours. I have to refresh the page to get it working again.\" — Acme Corp",
+      "\"Chrome shows the tab using 1.8GB of memory. It started happening last week.\" — TechStart Inc"
+    ],
+    "whatWeKnow": [
+      "Issue started appearing approximately one week ago",
+      "Only affects users who keep the dashboard open for long sessions",
+      "Memory profile shows detached DOM nodes and growing listener count"
+    ],
+    "mission": [
+      "Use the git log to identify when this was introduced",
+      "Review the code and find the bug",
+      "Identify the root cause and choose the correct fix"
+    ]
+  },
+
+  "files": [
+    {
+      "name": "Dashboard.tsx",
+      "path": "src/components/Dashboard.tsx",
+      "language": "typescript",
+      "content": "import { useState, useEffect } from 'react';\nimport { analyticsService } from '../services/analytics';\n\nexport function Dashboard() {\n  const [metrics, setMetrics] = useState<Metrics | null>(null);\n  const [isLoading, setIsLoading] = useState(true);\n\n  useEffect(() => {\n    // Subscribe to real-time updates\n    analyticsService.subscribe((data) => {\n      setMetrics(data);\n      setIsLoading(false);\n    });\n\n    // Initial fetch\n    analyticsService.fetch().then(setMetrics);\n  }, []);\n\n  useEffect(() => {\n    // Auto-refresh every 30 seconds\n    const interval = setInterval(() => {\n      analyticsService.fetch().then(setMetrics);\n    }, 30000);\n\n    return () => clearInterval(interval);\n  }, []);\n\n  if (isLoading) return <LoadingSpinner />;\n\n  return (\n    <div className=\"dashboard\">\n      <MetricsGrid metrics={metrics} />\n      <RealtimeChart data={metrics?.timeSeries} />\n    </div>\n  );\n}"
+    },
+    {
+      "name": "analytics.ts",
+      "path": "src/services/analytics.ts",
+      "language": "typescript",
+      "content": "type Callback = (data: Metrics) => void;\n\nclass AnalyticsService {\n  private listeners: Set<Callback> = new Set();\n  private ws: WebSocket | null = null;\n\n  subscribe(callback: Callback): void {\n    this.listeners.add(callback);\n\n    if (!this.ws) {\n      this.ws = new WebSocket('wss://api.example.com/realtime');\n      this.ws.onmessage = (event) => {\n        const data = JSON.parse(event.data);\n        this.listeners.forEach(cb => cb(data));\n      };\n    }\n  }\n\n  unsubscribe(callback: Callback): void {\n    this.listeners.delete(callback);\n\n    if (this.listeners.size === 0 && this.ws) {\n      this.ws.close();\n      this.ws = null;\n    }\n  }\n\n  async fetch(): Promise<Metrics> {\n    const response = await fetch('/api/metrics');\n    return response.json();\n  }\n}\n\nexport const analyticsService = new AnalyticsService();"
+    }
+  ],
+
+  "gitHistory": {
+    "commits": [
+      {
+        "hash": "f3d8a2b",
+        "author": "Sarah Chen",
+        "date": "7 days ago",
+        "message": "fix: correct chart tooltip positioning on mobile",
+        "diff": "diff --git a/src/components/Chart.tsx b/src/components/Chart.tsx\n--- a/src/components/Chart.tsx\n+++ b/src/components/Chart.tsx\n@@ -45,7 +45,7 @@ export function Chart({ data }) {\n   return (\n     <div className=\"chart-container\">\n       <Tooltip\n-        position=\"top\"\n+        position={isMobile ? \"bottom\" : \"top\"}\n         content={tooltipContent}\n       />\n     </div>"
+      },
+      {
+        "hash": "a4f2e1c",
+        "author": "Marcus Johnson",
+        "date": "8 days ago",
+        "message": "feat: add real-time updates to analytics dashboard",
+        "isCulprit": true,
+        "diff": "diff --git a/src/components/Dashboard.tsx b/src/components/Dashboard.tsx\n--- a/src/components/Dashboard.tsx\n+++ b/src/components/Dashboard.tsx\n@@ -1,15 +1,22 @@\n import { useState, useEffect } from 'react';\n+import { analyticsService } from '../services/analytics';\n\n export function Dashboard() {\n   const [metrics, setMetrics] = useState<Metrics | null>(null);\n   const [isLoading, setIsLoading] = useState(true);\n\n   useEffect(() => {\n-    fetch('/api/metrics')\n-      .then(res => res.json())\n-      .then(setMetrics);\n+    // Subscribe to real-time updates\n+    analyticsService.subscribe((data) => {\n+      setMetrics(data);\n+      setIsLoading(false);\n+    });\n+\n+    // Initial fetch\n+    analyticsService.fetch().then(setMetrics);\n   }, []);"
+      },
+      {
+        "hash": "91c7b3f",
+        "author": "Sarah Chen",
+        "date": "9 days ago",
+        "message": "refactor: extract MetricsGrid into separate component",
+        "diff": "diff --git a/src/components/MetricsGrid.tsx b/src/components/MetricsGrid.tsx\nnew file mode 100644\n--- /dev/null\n+++ b/src/components/MetricsGrid.tsx\n@@ -0,0 +1,24 @@\n+export function MetricsGrid({ metrics }) {\n+  return (\n+    <div className=\"grid grid-cols-3 gap-4\">\n+      {metrics.map((m) => (\n+        <MetricCard key={m.id} {...m} />\n+      ))}\n+    </div>\n+  );\n+}"
+      },
+      {
+        "hash": "2e5d9a1",
+        "author": "Alex Rivera",
+        "date": "10 days ago",
+        "message": "chore: update chart library to v4.2.0",
+        "diff": "diff --git a/package.json b/package.json\n--- a/package.json\n+++ b/package.json\n@@ -12,7 +12,7 @@\n   \"dependencies\": {\n     \"react\": \"^18.2.0\",\n     \"react-dom\": \"^18.2.0\",\n-    \"recharts\": \"^4.1.0\",\n+    \"recharts\": \"^4.2.0\",\n   }"
+      },
+      {
+        "hash": "b8f4c2d",
+        "author": "Marcus Johnson",
+        "date": "12 days ago",
+        "message": "fix: resolve timezone issue in date picker",
+        "diff": "diff --git a/src/components/DatePicker.tsx b/src/components/DatePicker.tsx\n--- a/src/components/DatePicker.tsx\n+++ b/src/components/DatePicker.tsx\n@@ -8,7 +8,7 @@ export function DatePicker({ value, onChange }) {\n   const handleChange = (date: Date) => {\n-    onChange(date);\n+    onChange(utcToLocal(date));\n   };"
+      },
+      {
+        "hash": "7a3e1f9",
+        "author": "Sarah Chen",
+        "date": "14 days ago",
+        "message": "feat: add export to CSV functionality",
+        "diff": "diff --git a/src/utils/export.ts b/src/utils/export.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/utils/export.ts\n@@ -0,0 +1,15 @@\n+export function exportToCSV(data: any[], filename: string) {\n+  const csv = convertToCSV(data);\n+  const blob = new Blob([csv], { type: 'text/csv' });\n+  downloadBlob(blob, filename);\n+}"
+      }
+    ],
+    "blame": "f3d8a2b (Sarah Chen    7 days ago)  1: import { useState, useEffect } from 'react';\na4f2e1c (Marcus Johnson 8 days ago)  2: import { analyticsService } from '../services/analytics';\n91c7b3f (Sarah Chen    9 days ago)  3:\n91c7b3f (Sarah Chen    9 days ago)  4: export function Dashboard() {\n91c7b3f (Sarah Chen    9 days ago)  5:   const [metrics, setMetrics] = useState<Metrics | null>(null);\n91c7b3f (Sarah Chen    9 days ago)  6:   const [isLoading, setIsLoading] = useState(true);\n91c7b3f (Sarah Chen    9 days ago)  7:\na4f2e1c (Marcus Johnson 8 days ago)  8:   useEffect(() => {\na4f2e1c (Marcus Johnson 8 days ago)  9:     // Subscribe to real-time updates\na4f2e1c (Marcus Johnson 8 days ago) 10:     analyticsService.subscribe((data) => {\na4f2e1c (Marcus Johnson 8 days ago) 11:       setMetrics(data);\na4f2e1c (Marcus Johnson 8 days ago) 12:       setIsLoading(false);\na4f2e1c (Marcus Johnson 8 days ago) 13:     });\na4f2e1c (Marcus Johnson 8 days ago) 14:\na4f2e1c (Marcus Johnson 8 days ago) 15:     // Initial fetch\na4f2e1c (Marcus Johnson 8 days ago) 16:     analyticsService.fetch().then(setMetrics);\n91c7b3f (Sarah Chen    9 days ago) 17:   }, []);"
+  },
+
+  "findTheBug": {
+    "buggyLines": [
+      {
+        "file": "src/components/Dashboard.tsx",
+        "lines": [9, 10, 11, 12, 13]
+      }
+    ],
+    "scoring": {
+      "pointsPerCorrectLine": 10,
+      "penaltyPerWrongLine": 5,
+      "bonusAllFound": 15
+    }
+  },
+
+  "rootCause": {
+    "question": "What is the root cause?",
+    "options": [
+      {
+        "id": "a",
+        "text": "The subscription callback is never removed, so each mount adds a listener that outlives the component."
+      },
+      {
+        "id": "b",
+        "text": "The initial fetch resolves after unmount and calls setState on a dead component, retaining it."
+      },
+      {
+        "id": "c",
+        "text": "The 30s interval keeps firing because the empty deps array prevents its cleanup from running."
+      },
+      {
+        "id": "d",
+        "text": "Subscribe callbacks pile up because the effect re-runs on every render without a deps array."
+      }
+    ],
+    "correctIndex": 0,
+    "points": 25
+  },
+
+  "fixChoice": {
+    "question": "Which fix actually stops the leak?",
+    "options": [
+      {
+        "id": "a",
+        "label": "A",
+        "diff": " useEffect(() => {\n-  analyticsService.subscribe((data) => {\n-    setMetrics(data);\n-    setIsLoading(false);\n-  });\n+  const handleUpdate = (data: Metrics) => {\n+    setMetrics(data);\n+    setIsLoading(false);\n+  };\n+  analyticsService.subscribe(handleUpdate);\n   analyticsService.fetch().then(setMetrics);\n+  return () => analyticsService.unsubscribe(handleUpdate);\n }, []);",
+        "correct": true
+      },
+      {
+        "id": "b",
+        "label": "B",
+        "diff": " useEffect(() => {\n+  let isMounted = true;\n   analyticsService.subscribe((data) => {\n-    setMetrics(data);\n-    setIsLoading(false);\n+    if (isMounted) {\n+      setMetrics(data);\n+      setIsLoading(false);\n+    }\n   });\n   analyticsService.fetch().then(setMetrics);\n+  return () => { isMounted = false; };\n }, []);",
+        "correct": false
+      },
+      {
+        "id": "c",
+        "label": "C",
+        "diff": "+// Module scope: subscribe once, outside the component\n+let latestMetrics: Metrics | null = null;\n+analyticsService.subscribe((data) => {\n+  latestMetrics = data;\n+});\n+\n export function Dashboard() {\n-  const [metrics, setMetrics] = useState<Metrics | null>(null);\n+  const [metrics, setMetrics] = useState(latestMetrics);",
+        "correct": false
+      }
+    ],
+    "points": 20
+  },
+
+  "solution": {
+    "rootCause": "Missing cleanup in the first useEffect. The subscription is created but never removed on unmount. The service provides an `unsubscribe` method, but it's never called.\n\nThe second useEffect correctly cleans up the interval, which is why that part doesn't leak.",
+    "explanation": "The memory leak occurs because the component subscribes to the analytics service but never unsubscribes when unmounting.\n\nEach time the Dashboard component mounts (e.g., during navigation), a new callback is added to the listeners Set. These callbacks capture the component's `setMetrics` and `setIsLoading` functions in their closure.\n\nWhen the component unmounts, React discards the component instance, but the callback remains in the Set. The callback still holds references to the old setState functions, which in turn hold references to the old component fiber. This prevents garbage collection.\n\nOver time, with repeated mounts/unmounts (common in SPAs with navigation), the Set accumulates stale callbacks, each holding onto a dead component tree. Memory grows unbounded.",
+    "before": "useEffect(() => {\n  // Subscribe to real-time updates\n  analyticsService.subscribe((data) => {\n    setMetrics(data);\n    setIsLoading(false);\n  });\n\n  // Initial fetch\n  analyticsService.fetch().then(setMetrics);\n}, []);",
+    "after": "useEffect(() => {\n  const handleUpdate = (data: Metrics) => {\n    setMetrics(data);\n    setIsLoading(false);\n  };\n\n  analyticsService.subscribe(handleUpdate);\n  analyticsService.fetch().then(setMetrics);\n\n  // Cleanup: unsubscribe on unmount\n  return () => {\n    analyticsService.unsubscribe(handleUpdate);\n  };\n}, []);"
+  },
+
+  "postMortem": {
+    "incidentSummary": "On Monday at 09:15 CET, enterprise customers reported the analytics dashboard becoming unresponsive after 2-4 hours of use. Chrome Task Manager showed memory climbing from ~150MB to 2GB+ before tab crash. 3 accounts affected, causing users to refresh every 1-2 hours.",
+    "timeline": [
+      { "time": "09:15", "event": "First customer report via Customer Success" },
+      { "time": "09:30", "event": "Engineering notified, investigation started" },
+      { "time": "10:15", "event": "Reproduced locally with DevTools Memory panel" },
+      { "time": "10:45", "event": "Root cause identified: missing useEffect cleanup" },
+      { "time": "11:30", "event": "Fix deployed to production" },
+      { "time": "11:45", "event": "Customers confirmed resolution" }
+    ],
+    "rootCause": "The Dashboard component subscribed to analyticsService on mount but never unsubscribed on unmount. Each navigation cycle added a new callback to the service's listener Set, holding references to stale React component state. Memory grew unbounded as callbacks accumulated.",
+    "impact": [
+      "Users affected: 3 enterprise accounts (~50 users)",
+      "Duration: ~5 days (since last deploy)",
+      "Workaround: manual refresh every 1-2 hours"
+    ],
+    "resolution": "Added cleanup function to useEffect that calls analyticsService.unsubscribe() on unmount. Used named callback reference to ensure the same function is passed to both subscribe and unsubscribe.",
+    "prevention": [
+      "Add ESLint rule: react-hooks/exhaustive-deps with cleanup warning",
+      "Code review checklist: verify useEffect cleanup for subscriptions",
+      "Add memory regression test for long-running dashboard sessions",
+      "Document subscription pattern in team wiki"
+    ],
+    "pattern": "This is a **subscription without symmetric teardown**. Every API shaped like `subscribe / addListener / on / observe` needs its mirror in the effect cleanup: `unsubscribe / removeListener / off / disconnect`. You will meet the same leak with `addEventListener` on window, `socket.on`, `store.subscribe`, `IntersectionObserver`, and any event-emitter service. The test to run in your head during code review: \"who undoes this, and when?\"",
+    "whatYouCouldHaveNoticed": [
+      "\"What We Know\" already said it: *detached DOM nodes and growing listener count*. A growing listener count with stable traffic is a subscription leak until proven otherwise — the code reading could have started from the subscribe call.",
+      "The second useEffect has a `return`; the first does not. Asymmetry between sibling effects is a smell you can spot in seconds."
+    ],
+    "whyPlausibleFixesFail": [
+      {
+        "option": "isMounted flag (Option B)",
+        "reason": "Silences the symptom (no more setState on unmounted components) but the callback stays in the service's listener Set, still holding the closure. Memory keeps growing; you've only muted the warning."
+      },
+      {
+        "option": "Module-scope subscription (Option C)",
+        "reason": "Avoids per-mount accumulation but breaks the component model — no access to this instance's setState, untestable, and the single listener now lives forever regardless of whether any dashboard is mounted."
+      },
+      {
+        "option": "\"The interval is the leak\" (Root cause option C)",
+        "reason": "The second effect cleans up correctly; that's the proof by contrast that cleanup is the mechanism, not the enemy."
+      }
+    ]
+  }
+}
