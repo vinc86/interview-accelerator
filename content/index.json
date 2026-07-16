@@ -1,0 +1,17 @@
+{
+  "scenarios": [],
+  "calibration": [],
+  "warroom": [
+    {
+      "id": "memory-leak-react",
+      "slug": "the-leaking-dashboard",
+      "title": "The Leaking Dashboard",
+      "summary": "A React dashboard's memory usage grows unbounded over time. Users report the tab crashes after a few hours.",
+      "level": "senior",
+      "durationMin": 25,
+      "tags": ["React", "SPA", "production", "memory"],
+      "free": false
+    }
+  ],
+  "lastUpdated": "2026-07-16T00:00:00.000Z"
+}

@@ -189,6 +189,7 @@ async function loadContentIndex(): Promise<ContentIndex> {
     return {
       scenarios: [],
       calibration: [],
+      warroom: [],
       lastUpdated: new Date().toISOString(),
     };
   }

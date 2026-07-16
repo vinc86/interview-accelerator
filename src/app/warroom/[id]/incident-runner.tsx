@@ -13,59 +13,34 @@ import {
 } from "@/components";
 import { ConceptDiscoveryToast } from "@/components/concept-discovery-toast";
 import { getConceptsForIncident, type TechConcept } from "@/lib/concepts";
-import { discoverConcepts, getDiscoveredConcepts } from "@/lib/discovered-concepts";
+import { discoverConcepts } from "@/lib/discovered-concepts";
+import { getSolutionData } from "./actions";
+import type {
+  WarRoomIncident,
+  IncidentFile,
+  IncidentSolution,
+  IncidentPostMortem,
+  GitCommit,
+} from "@/types/content";
 
-interface IncidentFile {
-  path: string;
-  language: string;
-  content: string;
-  buggyLines?: number[];
-}
-
-interface FixChoice {
-  id: string;
-  label: string;
-  diff: string;
-  isCorrect: boolean;
-}
-
-interface RootCauseOption {
-  id: string;
-  text: string;
-  isCorrect: boolean;
-}
-
-interface CommitLog {
-  hash: string;
-  author: string;
-  date: string;
-  message: string;
-  isCulprit?: boolean;
-  diff?: string;
-}
-
-interface IncidentData {
-  id: string;
-  title: string;
-  briefing: string;
-  objectives: string[];
-  commits: CommitLog[];
-  gitBlame: string;
-  files: IncidentFile[];
-  rootCauseOptions: RootCauseOption[];
-  fixChoices: FixChoice[];
-  solution: {
-    explanation: string;
-    rootCause: string;
-    buggyCode: string;
-    fix: string;
-    postMortemExtras?: string;
+// Props that the runner receives at mount — NO solution or postMortem
+export interface IncidentRunnerProps {
+  incident: {
+    id: string;
+    slug: string;
+    title: string;
+    briefing: WarRoomIncident["briefing"];
+    files: IncidentFile[];
+    gitHistory: WarRoomIncident["gitHistory"];
+    findTheBug: WarRoomIncident["findTheBug"];
+    rootCause: WarRoomIncident["rootCause"];
+    fixChoice: WarRoomIncident["fixChoice"];
   };
 }
 
 type Phase = "briefing" | "hunt" | "diagnose" | "fix" | "solution";
 
-export function IncidentRunner({ incident }: { incident: IncidentData }) {
+export function IncidentRunner({ incident }: IncidentRunnerProps) {
   const [phase, setPhase] = useState<Phase>("briefing");
   const [selectedFile, setSelectedFile] = useState(incident.files[0]?.path);
 
@@ -81,16 +56,25 @@ export function IncidentRunner({ incident }: { incident: IncidentData }) {
   const [selectedFix, setSelectedFix] = useState<string | null>(null);
   const [fixSubmitted, setFixSubmitted] = useState(false);
 
-
   // Scoring
   const [score, setScore] = useState(0);
+
+  // Solution data — fetched only after fix phase is complete
+  const [solutionData, setSolutionData] = useState<{
+    solution: IncidentSolution;
+    postMortem: IncidentPostMortem;
+  } | null>(null);
+  const [loadingSolution, setLoadingSolution] = useState(false);
 
   // Concept discovery
   const [newlyDiscovered, setNewlyDiscovered] = useState<TechConcept[]>([]);
   const [showDiscoveryToast, setShowDiscoveryToast] = useState(false);
 
   const currentFile = incident.files.find((f) => f.path === selectedFile);
-  const buggyLines = currentFile?.buggyLines || [];
+  const buggyLinesForFile = incident.findTheBug.buggyLines.find(
+    (bl) => bl.file === selectedFile
+  );
+  const buggyLines = buggyLinesForFile?.lines || [];
 
   function toggleLine(lineNum: number) {
     if (huntSubmitted) return;
@@ -104,40 +88,63 @@ export function IncidentRunner({ incident }: { incident: IncidentData }) {
   }
 
   function submitHunt() {
+    const { pointsPerCorrectLine, penaltyPerWrongLine, bonusAllFound } =
+      incident.findTheBug.scoring;
     let huntScore = 0;
+
     selectedLines.forEach((line) => {
       if (buggyLines.includes(line)) {
-        huntScore += 10;
+        huntScore += pointsPerCorrectLine;
       } else {
-        huntScore -= 5;
+        huntScore -= penaltyPerWrongLine;
       }
     });
-    // Bonus for finding all buggy lines
+
     const foundAll = buggyLines.every((l) => selectedLines.has(l));
-    if (foundAll) huntScore += 15;
+    if (foundAll) huntScore += bonusAllFound;
 
     setScore((prev) => prev + Math.max(0, huntScore));
     setHuntSubmitted(true);
   }
 
   function submitCause() {
-    const correct = incident.rootCauseOptions.find((o) => o.id === selectedCause)?.isCorrect;
-    if (correct) {
-      setScore((prev) => prev + 25);
+    const correctIndex = incident.rootCause.correctIndex;
+    const selectedIndex = incident.rootCause.options.findIndex(
+      (o) => o.id === selectedCause
+    );
+    if (selectedIndex === correctIndex) {
+      setScore((prev) => prev + incident.rootCause.points);
     }
     setCauseSubmitted(true);
   }
 
   function submitFix() {
-    const correct = incident.fixChoices.find((c) => c.id === selectedFix)?.isCorrect;
-    if (correct) {
-      setScore((prev) => prev + 20);
+    const selectedOption = incident.fixChoice.options.find(
+      (c) => c.id === selectedFix
+    );
+    if (selectedOption?.correct) {
+      setScore((prev) => prev + incident.fixChoice.points);
     }
     setFixSubmitted(true);
   }
 
+  async function enterSolutionPhase() {
+    setLoadingSolution(true);
+    try {
+      const data = await getSolutionData(incident.slug);
+      if (data) {
+        setSolutionData(data as { solution: IncidentSolution; postMortem: IncidentPostMortem });
+      }
+    } finally {
+      setLoadingSolution(false);
+      setPhase("solution");
+    }
+  }
+
   function getStars() {
-    const maxScore = buggyLines.length * 10 + 15 + 25 + 20; // hunt + bonus + diagnose + fix-choice
+    const { pointsPerCorrectLine, bonusAllFound } = incident.findTheBug.scoring;
+    const maxHunt = buggyLines.length * pointsPerCorrectLine + bonusAllFound;
+    const maxScore = maxHunt + incident.rootCause.points + incident.fixChoice.points;
     const percentage = score / maxScore;
 
     if (percentage >= 0.9) return 3;
@@ -154,13 +161,14 @@ export function IncidentRunner({ incident }: { incident: IncidentData }) {
     setSelectedFix(null);
     setFixSubmitted(false);
     setScore(0);
+    setSolutionData(null);
     setNewlyDiscovered([]);
     setShowDiscoveryToast(false);
   }
 
   // Trigger concept discovery when entering solution phase
   useEffect(() => {
-    if (phase === "solution") {
+    if (phase === "solution" && solutionData) {
       const incidentConcepts = getConceptsForIncident(incident.id);
       const conceptIds = incidentConcepts.map((c) => c.id);
       const newIds = discoverConcepts(conceptIds);
@@ -171,8 +179,33 @@ export function IncidentRunner({ incident }: { incident: IncidentData }) {
         setShowDiscoveryToast(true);
       }
     }
-  }, [phase, incident.id]);
+  }, [phase, solutionData, incident.id]);
 
+  // Build briefing markdown
+  const briefingMarkdown = `## Incident Report
+
+**Severity:** ${incident.briefing.severity.charAt(0).toUpperCase() + incident.briefing.severity.slice(1)}
+**Reported by:** ${incident.briefing.reportedBy}
+**Environment:** ${incident.briefing.environment}
+**Time of first report:** ${incident.briefing.timeOfFirstReport}
+
+---
+
+### Summary
+
+${incident.briefing.summary}
+
+### Customer Reports
+
+${incident.briefing.customerReports.map((r) => `> ${r}`).join("\n\n")}
+
+### What We Know
+
+${incident.briefing.whatWeKnow.map((w) => `- ${w}`).join("\n")}
+
+### Your Mission
+
+${incident.briefing.mission.map((m, i) => `${i + 1}. ${m}`).join("\n")}`;
 
   return (
     <div>
@@ -209,7 +242,7 @@ export function IncidentRunner({ incident }: { incident: IncidentData }) {
         <div className="grid gap-8 lg:grid-cols-3">
           <div className="lg:col-span-2">
             <Card>
-              <Markdown>{incident.briefing}</Markdown>
+              <Markdown>{briefingMarkdown}</Markdown>
             </Card>
           </div>
           <div className="space-y-4">
@@ -218,7 +251,7 @@ export function IncidentRunner({ incident }: { incident: IncidentData }) {
                 Objectives
               </h3>
               <ul className="space-y-2">
-                {incident.objectives.map((obj, i) => (
+                {incident.briefing.mission.map((obj, i) => (
                   <li key={i} className="flex items-start gap-2 text-sm">
                     <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-muted font-mono text-xs text-text-tertiary">
                       {i + 1}
@@ -256,18 +289,18 @@ export function IncidentRunner({ incident }: { incident: IncidentData }) {
         <div className="mx-auto max-w-2xl">
           <Card className="mb-6 border-primary-accent">
             <h3 className="mb-2 font-display text-lg text-text-primary">
-              What is the Root Cause?
+              {incident.rootCause.question}
             </h3>
             <p className="text-sm text-text-secondary">
-              Select the most accurate explanation. +25 points for correct answer.
+              Select the most accurate explanation. +{incident.rootCause.points} points for correct answer.
             </p>
           </Card>
 
           <div className="space-y-3">
-            {incident.rootCauseOptions.map((option) => {
+            {incident.rootCause.options.map((option, idx) => {
               const isSelected = selectedCause === option.id;
-              const isCorrect = causeSubmitted && option.isCorrect;
-              const isWrong = causeSubmitted && isSelected && !option.isCorrect;
+              const isCorrect = causeSubmitted && idx === incident.rootCause.correctIndex;
+              const isWrong = causeSubmitted && isSelected && idx !== incident.rootCause.correctIndex;
 
               return (
                 <button
@@ -311,18 +344,18 @@ export function IncidentRunner({ incident }: { incident: IncidentData }) {
         <div className="mx-auto max-w-3xl">
           <Card className="mb-6 border-primary-accent">
             <h3 className="mb-2 font-display text-lg text-text-primary">
-              Which fix actually stops the leak?
+              {incident.fixChoice.question}
             </h3>
             <p className="text-sm text-text-secondary">
-              Select the correct fix. +20 points for correct answer.
+              Select the correct fix. +{incident.fixChoice.points} points for correct answer.
             </p>
           </Card>
 
           <div className="space-y-4">
-            {incident.fixChoices.map((choice) => {
+            {incident.fixChoice.options.map((choice) => {
               const isSelected = selectedFix === choice.id;
-              const isCorrect = fixSubmitted && choice.isCorrect;
-              const isWrong = fixSubmitted && isSelected && !choice.isCorrect;
+              const isCorrect = fixSubmitted && choice.correct;
+              const isWrong = fixSubmitted && isSelected && !choice.correct;
 
               return (
                 <button
@@ -387,8 +420,8 @@ export function IncidentRunner({ incident }: { incident: IncidentData }) {
                 Submit answer
               </Button>
             ) : (
-              <Button onClick={() => setPhase("solution")} className="w-full">
-                View Solution →
+              <Button onClick={enterSolutionPhase} disabled={loadingSolution} className="w-full">
+                {loadingSolution ? "Loading..." : "View Solution →"}
               </Button>
             )}
           </div>
@@ -417,110 +450,141 @@ export function IncidentRunner({ incident }: { incident: IncidentData }) {
             </p>
           </Card>
 
-          {/* Solution */}
-          <Card className="border-success-border">
-            <h3 className="mb-4 font-display text-xl text-text-primary">
-              Solution
-            </h3>
-            <div className="space-y-6">
-              <div>
-                <h4 className="mb-2 text-sm font-medium text-success">Root Cause</h4>
-                <Markdown>{incident.solution.rootCause}</Markdown>
-              </div>
-              <div>
-                <h4 className="mb-2 text-sm font-medium text-success">Explanation</h4>
-                <Markdown>{incident.solution.explanation}</Markdown>
-              </div>
-
-              {/* Side-by-side code comparison */}
-              <div>
-                <h4 className="mb-3 text-sm font-medium text-success">Code Comparison</h4>
-                <div className="grid gap-4 lg:grid-cols-2">
+          {solutionData ? (
+            <>
+              {/* Solution */}
+              <Card className="border-success-border">
+                <h3 className="mb-4 font-display text-xl text-text-primary">
+                  Solution
+                </h3>
+                <div className="space-y-6">
                   <div>
-                    <div className="mb-2 flex items-center gap-2">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-danger-soft text-xs text-danger">✗</span>
-                      <span className="text-sm font-medium text-danger">Before (buggy)</span>
-                    </div>
-                    <CodeBlock code={incident.solution.buggyCode} language="typescript" />
+                    <h4 className="mb-2 text-sm font-medium text-success">Root Cause</h4>
+                    <Markdown>{solutionData.solution.rootCause}</Markdown>
                   </div>
                   <div>
-                    <div className="mb-2 flex items-center gap-2">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-success-soft text-xs text-success">✓</span>
-                      <span className="text-sm font-medium text-success">After (fixed)</span>
+                    <h4 className="mb-2 text-sm font-medium text-success">Explanation</h4>
+                    <Markdown>{solutionData.solution.explanation}</Markdown>
+                  </div>
+
+                  {/* Side-by-side code comparison */}
+                  <div>
+                    <h4 className="mb-3 text-sm font-medium text-success">Code Comparison</h4>
+                    <div className="grid gap-4 lg:grid-cols-2">
+                      <div>
+                        <div className="mb-2 flex items-center gap-2">
+                          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-danger-soft text-xs text-danger">✗</span>
+                          <span className="text-sm font-medium text-danger">Before (buggy)</span>
+                        </div>
+                        <CodeBlock code={solutionData.solution.before} language="typescript" />
+                      </div>
+                      <div>
+                        <div className="mb-2 flex items-center gap-2">
+                          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-success-soft text-xs text-success">✓</span>
+                          <span className="text-sm font-medium text-success">After (fixed)</span>
+                        </div>
+                        <CodeBlock code={solutionData.solution.after} language="typescript" />
+                      </div>
                     </div>
-                    <CodeBlock code={incident.solution.fix} language="typescript" />
                   </div>
                 </div>
-              </div>
-            </div>
-          </Card>
+              </Card>
 
-          {/* Post-Mortem Example */}
-          <Card>
-            <h3 className="mb-4 font-display text-xl text-text-primary">
-              Post-Mortem
-            </h3>
-            <div className="rounded-lg border border-border-default bg-surface-muted p-5 font-mono text-sm leading-relaxed">
-              <div className="space-y-4 text-text-secondary">
-                <div>
-                  <span className="font-medium text-text-primary">## Incident Summary</span>
-                  <p className="mt-1">
-                    On Monday at 09:15 CET, enterprise customers reported the analytics dashboard becoming unresponsive after 2-4 hours of use. Chrome Task Manager showed memory climbing from ~150MB to 2GB+ before tab crash. 3 accounts affected, causing users to refresh every 1-2 hours.
-                  </p>
+              {/* Post-Mortem */}
+              <Card>
+                <h3 className="mb-4 font-display text-xl text-text-primary">
+                  Post-Mortem
+                </h3>
+                <div className="rounded-lg border border-border-default bg-surface-muted p-5 font-mono text-sm leading-relaxed">
+                  <div className="space-y-4 text-text-secondary">
+                    <div>
+                      <span className="font-medium text-text-primary">## Incident Summary</span>
+                      <p className="mt-1">{solutionData.postMortem.incidentSummary}</p>
+                    </div>
+
+                    <div>
+                      <span className="font-medium text-text-primary">## Timeline</span>
+                      <ul className="mt-1 space-y-0.5">
+                        {solutionData.postMortem.timeline.map((t, i) => (
+                          <li key={i}>{t.time} — {t.event}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div>
+                      <span className="font-medium text-text-primary">## Root Cause</span>
+                      <p className="mt-1">{solutionData.postMortem.rootCause}</p>
+                    </div>
+
+                    <div>
+                      <span className="font-medium text-text-primary">## Impact</span>
+                      <ul className="mt-1 space-y-0.5">
+                        {solutionData.postMortem.impact.map((i, idx) => (
+                          <li key={idx}>{i}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div>
+                      <span className="font-medium text-text-primary">## Resolution</span>
+                      <p className="mt-1">{solutionData.postMortem.resolution}</p>
+                    </div>
+
+                    <div>
+                      <span className="font-medium text-text-primary">## Prevention</span>
+                      <ul className="mt-1 space-y-0.5">
+                        {solutionData.postMortem.prevention.map((p, i) => (
+                          <li key={i}>☑ {p}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
                 </div>
+              </Card>
 
-                <div>
-                  <span className="font-medium text-text-primary">## Timeline</span>
-                  <ul className="mt-1 space-y-0.5">
-                    <li>09:15 — First customer report via Customer Success</li>
-                    <li>09:30 — Engineering notified, investigation started</li>
-                    <li>10:15 — Reproduced locally with DevTools Memory panel</li>
-                    <li>10:45 — Root cause identified: missing useEffect cleanup</li>
-                    <li>11:30 — Fix deployed to production</li>
-                    <li>11:45 — Customers confirmed resolution</li>
-                  </ul>
+              {/* The Pattern */}
+              <Card>
+                <h3 className="mb-4 font-display text-xl text-text-primary">
+                  The Pattern
+                </h3>
+                <Markdown>{solutionData.postMortem.pattern}</Markdown>
+              </Card>
+
+              {/* What You Could Have Noticed */}
+              <Card>
+                <h3 className="mb-4 font-display text-xl text-text-primary">
+                  What You Could Have Noticed Earlier
+                </h3>
+                <ul className="space-y-3">
+                  {solutionData.postMortem.whatYouCouldHaveNoticed.map((notice, i) => (
+                    <li key={i} className="flex items-start gap-3">
+                      <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-info-soft text-xs text-info">
+                        {i + 1}
+                      </span>
+                      <Markdown>{notice}</Markdown>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+
+              {/* Why Plausible Fixes Fail */}
+              <Card>
+                <h3 className="mb-4 font-display text-xl text-text-primary">
+                  Why the Plausible Fixes Fail
+                </h3>
+                <div className="space-y-4">
+                  {solutionData.postMortem.whyPlausibleFixesFail.map((fix, i) => (
+                    <div key={i} className="rounded-lg border border-border-default bg-surface-muted p-4">
+                      <p className="mb-2 font-medium text-text-primary">{fix.option}</p>
+                      <p className="text-sm text-text-secondary">{fix.reason}</p>
+                    </div>
+                  ))}
                 </div>
-
-                <div>
-                  <span className="font-medium text-text-primary">## Root Cause</span>
-                  <p className="mt-1">
-                    The Dashboard component subscribed to analyticsService on mount but never unsubscribed on unmount. Each navigation cycle added a new callback to the service's listener Set, holding references to stale React component state. Memory grew unbounded as callbacks accumulated.
-                  </p>
-                </div>
-
-                <div>
-                  <span className="font-medium text-text-primary">## Impact</span>
-                  <ul className="mt-1 space-y-0.5">
-                    <li>Users affected: 3 enterprise accounts (~50 users)</li>
-                    <li>Duration: ~5 days (since last deploy)</li>
-                    <li>Workaround: manual refresh every 1-2 hours</li>
-                  </ul>
-                </div>
-
-                <div>
-                  <span className="font-medium text-text-primary">## Resolution</span>
-                  <p className="mt-1">
-                    Added cleanup function to useEffect that calls analyticsService.unsubscribe() on unmount. Used named callback reference to ensure the same function is passed to both subscribe and unsubscribe.
-                  </p>
-                </div>
-
-                <div>
-                  <span className="font-medium text-text-primary">## Prevention</span>
-                  <ul className="mt-1 space-y-0.5">
-                    <li>☑ Add ESLint rule: react-hooks/exhaustive-deps with cleanup warning</li>
-                    <li>☑ Code review checklist: verify useEffect cleanup for subscriptions</li>
-                    <li>☑ Add memory regression test for long-running dashboard sessions</li>
-                    <li>☑ Document subscription pattern in team wiki</li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </Card>
-
-          {/* Post-Mortem Extras: Pattern, Signals, Confutations */}
-          {incident.solution.postMortemExtras && (
-            <Card>
-              <Markdown>{incident.solution.postMortemExtras}</Markdown>
+              </Card>
+            </>
+          ) : (
+            <Card className="text-center py-12">
+              <p className="text-text-tertiary">Loading solution...</p>
             </Card>
           )}
 
@@ -718,7 +782,7 @@ function HuntPhase({
   submitHunt,
   onNext,
 }: {
-  incident: IncidentData;
+  incident: IncidentRunnerProps["incident"];
   selectedFile: string;
   setSelectedFile: (path: string) => void;
   currentFile: IncidentFile | undefined;
@@ -729,22 +793,23 @@ function HuntPhase({
   submitHunt: () => void;
   onNext: () => void;
 }) {
-  // Build terminal commands
-  const gitLogOutput = incident.commits
-    .map((c) => `${c.hash} ${c.message} (${c.author}, ${c.date})`)
+  // Build terminal commands from gitHistory
+  const commits = incident.gitHistory.commits;
+  const gitLogOutput = commits
+    .map((c: GitCommit) => `${c.hash} ${c.message} (${c.author}, ${c.date})`)
     .join("\n");
 
   const terminalCommands: Record<string, { output: string; outputType?: "diff" | "log" | "blame" }> = {
     "git log": { output: gitLogOutput, outputType: "log" },
     "git log --oneline": {
-      output: incident.commits.map((c) => `${c.hash} ${c.message}`).join("\n"),
+      output: commits.map((c: GitCommit) => `${c.hash} ${c.message}`).join("\n"),
       outputType: "log",
     },
-    [`git blame ${incident.files[0]?.path}`]: { output: incident.gitBlame, outputType: "blame" },
-    "git blame Dashboard.tsx": { output: incident.gitBlame, outputType: "blame" },
+    [`git blame ${incident.files[0]?.path}`]: { output: incident.gitHistory.blame, outputType: "blame" },
+    "git blame Dashboard.tsx": { output: incident.gitHistory.blame, outputType: "blame" },
   };
 
-  incident.commits.forEach((commit) => {
+  commits.forEach((commit: GitCommit) => {
     if (commit.diff) {
       terminalCommands[`git show ${commit.hash}`] = {
         output: `commit ${commit.hash}
@@ -769,8 +834,8 @@ ${commit.diff}`,
               Find the Bug
             </h3>
             <p className="text-sm text-text-secondary">
-              Click on the lines that contain the bug. +10 points per correct line, -5 for incorrect.
-              Find all buggy lines for a +15 bonus.
+              Click on the lines that contain the bug. +{incident.findTheBug.scoring.pointsPerCorrectLine} points per correct line, -{incident.findTheBug.scoring.penaltyPerWrongLine} for incorrect.
+              Find all buggy lines for a +{incident.findTheBug.scoring.bonusAllFound} bonus.
             </p>
           </div>
         </div>
@@ -805,7 +870,7 @@ ${commit.diff}`,
                       d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5"
                     />
                   </svg>
-                  {file.path.split("/").pop()}
+                  {file.name}
                 </button>
               ))}
             </div>
