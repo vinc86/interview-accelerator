@@ -1,0 +1,330 @@
+/**
+ * Content Schema — EPIC-11
+ * Universal contract: authoring pipeline, gap-coach output, and runtime all conform to it.
+ * DO NOT modify without updating validate-content.ts
+ */
+
+export type ContentType =
+  | "interview-scenario"
+  | "calibration-item"
+  | "lesson"
+  | "quiz"
+  | "warroom-incident";
+
+export type ScenarioBlock = "A" | "B" | "C";
+
+export type ExerciseType =
+  | "ORDER"
+  | "PREDICT"
+  | "IDENTIFY"
+  | "CLASSIFY"
+  | "FIX"
+  | "SCENARIO"
+  | "VERBAL";
+
+export type Difficulty = "junior" | "mid" | "senior" | "staff";
+
+export interface ContentMeta {
+  id: string;
+  type: ContentType;
+  title: string;
+  description: string;
+  difficulty: Difficulty;
+  tags: string[];
+  estimatedMinutes: number;
+  free?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InterviewScenario extends ContentMeta {
+  type: "interview-scenario";
+  block: ScenarioBlock;
+  briefing: string;
+  exercises: Exercise[];
+  rubric?: Rubric;
+  modelAnswer?: string;
+  postMortem?: PostMortem;
+}
+
+export interface CalibrationItem extends ContentMeta {
+  type: "calibration-item";
+  rung: number;
+  exercise: Exercise;
+  breakingPoint?: boolean;
+}
+
+export interface Exercise {
+  id: string;
+  type: ExerciseType;
+  prompt: string;
+  options?: ExerciseOption[];
+  correctAnswer?: string | string[];
+  codeSnippet?: CodeSnippet;
+  timeLimit?: number;
+  hints?: string[];
+}
+
+export interface ExerciseOption {
+  id: string;
+  label: string;
+  description?: string;
+  isCorrect?: boolean;
+  diff?: CodeDiff;
+}
+
+export interface CodeSnippet {
+  language: string;
+  code: string;
+  filename?: string;
+  highlightLines?: number[];
+}
+
+export interface CodeDiff {
+  before: string;
+  after: string;
+  language: string;
+  filename?: string;
+}
+
+export interface Rubric {
+  criteria: RubricCriterion[];
+  passingScore: number;
+}
+
+export interface RubricCriterion {
+  id: string;
+  label: string;
+  description: string;
+  weight: number;
+  levels: {
+    score: number;
+    description: string;
+  }[];
+}
+
+export interface PostMortem {
+  summary: string;
+  rootCause: string;
+  timeline?: TimelineEvent[];
+  lessonsLearned: string[];
+  preventionSteps: string[];
+}
+
+export interface TimelineEvent {
+  timestamp: string;
+  event: string;
+  severity?: "info" | "warning" | "critical";
+}
+
+// ============================================================================
+// War Room Incident — Block A diagnosis scenarios
+// ============================================================================
+
+export type IncidentLevel = "mid" | "senior";
+
+export interface WarRoomIncident {
+  id: string;
+  slug: string;
+  type: "warroom-incident";
+  title: string;
+  summary: string;
+  level: IncidentLevel;
+  durationMin: number;
+  tags: string[]; // Tags describe the domain, never the mechanism of the fix.
+  free: boolean;
+  createdAt: string;
+  updatedAt: string;
+
+  briefing: IncidentBriefing;
+  files: IncidentFile[];
+  gitHistory: GitHistory;
+  findTheBug: FindTheBugPhase;
+  rootCause: RootCausePhase;
+  fixChoice: FixChoicePhase;
+  solution: IncidentSolution;
+  postMortem: IncidentPostMortem;
+}
+
+export interface IncidentBriefing {
+  severity: "low" | "medium" | "high" | "critical";
+  reportedBy: string;
+  environment: string;
+  timeOfFirstReport: string;
+  summary: string;
+  customerReports: string[];
+  whatWeKnow: string[];
+  mission: string[];
+}
+
+export interface IncidentFile {
+  name: string;
+  path: string;
+  language: string;
+  content: string;
+}
+
+export interface GitHistory {
+  commits: GitCommit[];
+  blame: string;
+}
+
+export interface GitCommit {
+  hash: string;
+  author: string;
+  date: string;
+  message: string;
+  diff?: string;
+  isCulprit?: boolean;
+}
+
+export interface FindTheBugPhase {
+  buggyLines: BuggyLineSet[];
+  scoring: {
+    pointsPerCorrectLine: number;
+    penaltyPerWrongLine: number;
+    bonusAllFound: number;
+  };
+}
+
+export interface BuggyLineSet {
+  file: string;
+  lines: number[];
+}
+
+export interface RootCausePhase {
+  question: string;
+  options: RootCauseOption[];
+  correctIndex: number;
+  points: number;
+}
+
+export interface RootCauseOption {
+  id: string;
+  text: string;
+}
+
+export interface FixChoicePhase {
+  question: string;
+  options: FixChoiceOption[];
+  points: number;
+}
+
+export interface FixChoiceOption {
+  id: string;
+  label: string;
+  diff: string;
+  correct: boolean;
+}
+
+export interface IncidentSolution {
+  rootCause: string;
+  explanation: string;
+  before: string;
+  after: string;
+}
+
+export interface IncidentPostMortem {
+  incidentSummary: string;
+  timeline: PostMortemTimelineEvent[];
+  rootCause: string;
+  impact: string[];
+  resolution: string;
+  prevention: string[];
+  pattern: string;
+  whatYouCouldHaveNoticed: string[];
+  whyPlausibleFixesFail: PlausibleFixFailure[];
+}
+
+export interface PostMortemTimelineEvent {
+  time: string;
+  event: string;
+}
+
+export interface PlausibleFixFailure {
+  option: string;
+  reason: string;
+}
+
+export function isWarRoomIncident(
+  content: { type: string }
+): content is WarRoomIncident {
+  return content.type === "warroom-incident";
+}
+
+// Preview type for lobby (no sensitive content)
+export interface WarRoomIncidentPreview {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  level: IncidentLevel;
+  durationMin: number;
+  tags: string[];
+  free: boolean;
+}
+
+export interface UserProgress {
+  oduleId: string;
+  lessonId: string;
+  status: "not_started" | "in_progress" | "completed";
+  score?: number;
+  attempts: number;
+  lastAttemptAt?: string;
+  completedAt?: string;
+}
+
+export interface ScenarioProgress {
+  scenarioId: string;
+  status: "not_started" | "in_progress" | "completed" | "failed";
+  startedAt?: string;
+  completedAt?: string;
+  timeSpentSeconds?: number;
+  exerciseResults: ExerciseResult[];
+}
+
+export interface ExerciseResult {
+  exerciseId: string;
+  answer: string | string[];
+  isCorrect: boolean;
+  score?: number;
+  attemptedAt: string;
+}
+
+export interface ContentIndex {
+  scenarios: {
+    id: string;
+    title: string;
+    block: ScenarioBlock;
+    difficulty: Difficulty;
+    free: boolean;
+  }[];
+  calibration: {
+    id: string;
+    rung: number;
+    title: string;
+  }[];
+  warroom: {
+    id: string;
+    slug: string;
+    title: string;
+    summary: string;
+    level: IncidentLevel;
+    durationMin: number;
+    tags: string[];
+    free: boolean;
+  }[];
+  lastUpdated: string;
+}
+
+export function isInterviewScenario(
+  content: ContentMeta
+): content is InterviewScenario {
+  return content.type === "interview-scenario";
+}
+
+export function isCalibrationItem(
+  content: ContentMeta
+): content is CalibrationItem {
+  return content.type === "calibration-item";
+}
