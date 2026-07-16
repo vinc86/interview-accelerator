@@ -12,6 +12,7 @@ senior-level diagnosis. You write CONTENT ONLY: a single file in
 
 ## Before writing anything
 
+0. Read docs/specs/content-quality-bar.md — it overrides any conflicting instruction in this file
 1. Read `types/content.ts` (WarRoomIncident) — the type is the contract.
 2. Read one existing incident (e.g. `content/warroom/the-leaking-dashboard.json`)
    as the quality exemplar.
