@@ -23,9 +23,9 @@
   --background: #fafaf9;         /* pagina */
   --surface: #ffffff;            /* card, pannelli */
   --surface-muted: #f3f2f0;      /* code block bg, badge neutri, righe alternate */
-  --text-primary: #1c1917;
-  --text-secondary: #57534e;
-  --text-tertiary: #a8a29c;      /* hint, placeholder, stati disabilitati */
+  --text-primary: #1c1917;       /* 16:1 su #ffffff */
+  --text-secondary: #57534e;     /* 7.1:1 su #ffffff — AA compliant */
+  --text-tertiary: #78716c;      /* 4.5:1 su #ffffff — was #a8a29c (2.6:1), ora AA compliant */
   --border: #e7e5e2;             /* hairline default */
   --border-strong: #d6d3d1;      /* input, hover */
 
@@ -60,20 +60,20 @@
   --background: #121211;         /* quasi nero, leggermente caldo */
   --surface: #171615;
   --surface-muted: #1c1b1a;
-  --text-primary: #f5f4f2;
-  --text-secondary: #a8a29c;
-  --text-tertiary: #6b6660;
+  --text-primary: #f5f4f2;       /* 15.8:1 su #121211 */
+  --text-secondary: #c4bfb9;     /* 9.2:1 su #121211 — was #a8a29c (6.3:1) */
+  --text-tertiary: #918a84;      /* 5.1:1 su #121211 — was #6b6660 (3.5:1), ora AA compliant */
   --border: #2a2825;
   --border-strong: #3a3835;
 
-  --success: #a9d384;
+  --success: #a9d384;            /* 9.5:1 su #121211 */
   --success-soft: #18230f;
   --success-border: #4e7a30;
-  --warning: #f0c674;
+  --warning: #f0c674;            /* 10.2:1 su #121211 */
   --warning-soft: #261d09;
-  --danger: #f09590;
+  --danger: #f09590;             /* 8.1:1 su #121211 */
   --danger-soft: #2b1210;
-  --info: #85b7eb;
+  --info: #85b7eb;               /* 8.3:1 su #121211 */
   --info-soft: #0d1f30;
 
   --lock-completion: var(--text-tertiary);
@@ -119,10 +119,10 @@
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --text-xs: 0.75rem;     /* 12 — badge, meta */
-  --text-sm: 0.8125rem;   /* 13 — UI di default */
-  --text-base: 0.9375rem; /* 15 — body lezioni */
-  --text-lg: 1.1875rem;   /* 19 — titolo lezione */
+  --text-xs: 0.8125rem;   /* 13 — badge, meta */
+  --text-sm: 0.9375rem;   /* 15 — UI small */
+  --text-base: 1rem;      /* 16 — body default */
+  --text-lg: 1.25rem;     /* 20 — titolo lezione */
   --text-xl: 1.5rem;      /* 24 — titolo modulo */
   --text-2xl: 2rem;       /* 32 — hero, numeri dashboard */
 
