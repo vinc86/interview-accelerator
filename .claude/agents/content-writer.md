@@ -112,6 +112,7 @@ Use blockquotes for tips/warnings:
 
 ### Research First
 Before writing ANY content:
+0. Read docs/specs/content-quality-bar.md — it overrides any conflicting instruction in this file
 1. Fetch MDN Web Docs for the topic
 2. Verify technical accuracy against the spec
 3. Check for common misconceptions to address
