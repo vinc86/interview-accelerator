@@ -43,6 +43,14 @@ const MECHANISM_TAG_BLOCKLIST = [
   "useCallback",
   "AbortController",
   "removeEventListener",
+  "race-condition",
+  "memory-leak",
+  "stale-closure",
+  "teardown",
+  "subscription",
+  "event-listener",
+  "debounce",
+  "throttle",
 ];
 
 function validateScenario(data: unknown, errors: string[], warnings: string[]) {
@@ -326,6 +334,27 @@ function validateWarRoomIncident(
           errors.push(`postMortem.whyPlausibleFixesFail[${i}]: missing reason`);
         }
       });
+
+      // Check that all distractors are refuted (warning, not error — content may use different naming)
+      const refutedOptions = whyPlausibleFixesFail.map((f) => (f.option as string).toLowerCase());
+
+      // Count wrong MCQ options (all except correctIndex)
+      const rootCauseData = incident.rootCause as Record<string, unknown>;
+      const mcqOptions = rootCauseData?.options as Array<Record<string, unknown>> | undefined;
+      const correctIdx = rootCauseData?.correctIndex as number;
+      const wrongMcqCount = mcqOptions ? mcqOptions.length - 1 : 0;
+
+      // Count wrong fix-choice options
+      const fixChoiceData = incident.fixChoice as Record<string, unknown>;
+      const fixOptions = fixChoiceData?.options as Array<Record<string, unknown>> | undefined;
+      const wrongFixCount = fixOptions ? fixOptions.filter((o) => o.correct !== true).length : 0;
+
+      const expectedRefutations = wrongMcqCount + wrongFixCount;
+      if (whyPlausibleFixesFail.length < expectedRefutations) {
+        warnings.push(
+          `postMortem.whyPlausibleFixesFail has ${whyPlausibleFixesFail.length} entries but there are ${expectedRefutations} distractors (${wrongMcqCount} MCQ + ${wrongFixCount} fix-choice) — all should be refuted`
+        );
+      }
     }
   }
 }

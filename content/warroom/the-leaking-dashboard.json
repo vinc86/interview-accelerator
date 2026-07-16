@@ -197,16 +197,24 @@
     ],
     "whyPlausibleFixesFail": [
       {
-        "option": "isMounted flag (Option B)",
+        "option": "isMounted flag (Fix option B)",
         "reason": "Silences the symptom (no more setState on unmounted components) but the callback stays in the service's listener Set, still holding the closure. Memory keeps growing; you've only muted the warning."
       },
       {
-        "option": "Module-scope subscription (Option C)",
+        "option": "Module-scope subscription (Fix option C)",
         "reason": "Avoids per-mount accumulation but breaks the component model — no access to this instance's setState, untestable, and the single listener now lives forever regardless of whether any dashboard is mounted."
       },
       {
-        "option": "\"The interval is the leak\" (Root cause option C)",
+        "option": "Fetch resolves after unmount (Root cause option B)",
+        "reason": "The initial fetch is fire-and-forget with no cancellation, true. But setState on an unmounted component produces a warning, not a memory leak. The leak requires the callback to STAY registered in an external system — that's what the service's listener Set does. A dangling fetch promise is cleaned up by GC once it resolves."
+      },
+      {
+        "option": "The interval is the leak (Root cause option C)",
         "reason": "The second effect cleans up correctly; that's the proof by contrast that cleanup is the mechanism, not the enemy."
+      },
+      {
+        "option": "Effect re-runs on every render (Root cause option D)",
+        "reason": "The effect has an empty deps array `[]`, so it runs exactly once on mount. If it re-ran on every render, we'd see subscription spam in the logs immediately — not a slow leak over hours. The deps array is correct; the problem is the missing cleanup return."
       }
     ]
   }
