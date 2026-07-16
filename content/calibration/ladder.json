@@ -1,0 +1,66 @@
+{
+  "id": "calibration-ladder",
+  "type": "calibration-ladder",
+  "title": "Calibration Ladder",
+  "description": "5 progressively harder questions to find your breaking point",
+  "free": true,
+  "createdAt": "2026-07-16",
+  "updatedAt": "2026-07-16",
+  "rungs": [
+    {
+      "rung": 1,
+      "title": "Event Loop Basics",
+      "difficulty": "junior",
+      "prompt": "What will be logged first?",
+      "options": [
+        { "id": "a", "label": "setTimeout callback", "isCorrect": false },
+        { "id": "b", "label": "Promise.then callback", "isCorrect": true },
+        { "id": "c", "label": "They run in parallel", "isCorrect": false }
+      ]
+    },
+    {
+      "rung": 2,
+      "title": "Closure Behavior",
+      "difficulty": "junior",
+      "prompt": "After the loop, what does arr[0]() return?",
+      "options": [
+        { "id": "a", "label": "0", "isCorrect": false },
+        { "id": "b", "label": "3", "isCorrect": true },
+        { "id": "c", "label": "undefined", "isCorrect": false }
+      ]
+    },
+    {
+      "rung": 3,
+      "title": "React Re-render",
+      "difficulty": "mid",
+      "prompt": "Why does this component re-render infinitely?",
+      "options": [
+        { "id": "a", "label": "Missing dependency in useEffect", "isCorrect": false },
+        { "id": "b", "label": "Object reference changes on every render", "isCorrect": true },
+        { "id": "c", "label": "State is mutated directly", "isCorrect": false }
+      ]
+    },
+    {
+      "rung": 4,
+      "title": "Memory Leak Pattern",
+      "difficulty": "senior",
+      "prompt": "Which pattern causes memory leaks in this subscription code?",
+      "options": [
+        { "id": "a", "label": "Event listener not removed on unmount", "isCorrect": true },
+        { "id": "b", "label": "Closure captures too much context", "isCorrect": false },
+        { "id": "c", "label": "WeakMap should be used instead of Map", "isCorrect": false }
+      ]
+    },
+    {
+      "rung": 5,
+      "title": "Concurrent Rendering",
+      "difficulty": "senior",
+      "prompt": "Why might this component show stale data with concurrent features?",
+      "options": [
+        { "id": "a", "label": "Missing Suspense boundary", "isCorrect": false },
+        { "id": "b", "label": "External store not useSyncExternalStore-aware", "isCorrect": true },
+        { "id": "c", "label": "useTransition timeout too short", "isCorrect": false }
+      ]
+    }
+  ]
+}

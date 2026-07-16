@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { CalibrationLadder } from "./calibration-ladder";
+import { getCalibrationLadder } from "@/lib/content";
 
 export const metadata = {
   title: "Calibration Ladder — Interview Accelerator",
   description: "Find your starting point with 5 escalating challenges",
 };
 
-export default function AssessmentPage() {
+export default async function AssessmentPage() {
+  const ladder = await getCalibrationLadder();
+
   return (
     <div className="mx-auto max-w-4xl px-6 py-12">
       <header className="mb-12 text-center">
@@ -23,7 +26,7 @@ export default function AssessmentPage() {
         </p>
       </header>
 
-      <CalibrationLadder />
+      <CalibrationLadder rungs={ladder.rungs} />
 
       <footer className="mt-16 rounded-lg border border-border-default bg-surface p-8 text-center">
         <h2 className="font-display text-xl text-text-primary">

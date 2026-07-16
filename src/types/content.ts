@@ -7,6 +7,7 @@
 export type ContentType =
   | "interview-scenario"
   | "calibration-item"
+  | "calibration-ladder"
   | "lesson"
   | "quiz"
   | "warroom-incident";
@@ -52,6 +53,29 @@ export interface CalibrationItem extends ContentMeta {
   rung: number;
   exercise: Exercise;
   breakingPoint?: boolean;
+}
+
+export interface CalibrationLadderRung {
+  rung: number;
+  title: string;
+  difficulty: string;
+  prompt: string;
+  options: {
+    id: string;
+    label: string;
+    isCorrect: boolean;
+  }[];
+}
+
+export interface CalibrationLadder {
+  id: string;
+  type: "calibration-ladder";
+  title: string;
+  description: string;
+  free: boolean;
+  createdAt: string;
+  updatedAt: string;
+  rungs: CalibrationLadderRung[];
 }
 
 export interface Exercise {
@@ -103,6 +127,7 @@ export interface RubricCriterion {
   }[];
 }
 
+// PostMortem for InterviewScenario block A (optional, lighter structure)
 export interface PostMortem {
   summary: string;
   rootCause: string;
@@ -110,6 +135,7 @@ export interface PostMortem {
   lessonsLearned: string[];
   preventionSteps: string[];
 }
+// IncidentPostMortem (below) is the REQUIRED, richer structure for WarRoomIncident
 
 export interface TimelineEvent {
   timestamp: string;

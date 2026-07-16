@@ -4,6 +4,7 @@ import type {
   ContentMeta,
   InterviewScenario,
   CalibrationItem,
+  CalibrationLadder,
   ContentIndex,
   ScenarioBlock,
   WarRoomIncident,
@@ -90,6 +91,12 @@ export async function listCalibrationItems(): Promise<
 > {
   const index = await loadContentIndex();
   return index.calibration;
+}
+
+export async function getCalibrationLadder(): Promise<CalibrationLadder> {
+  return loadJsonFile<CalibrationLadder>(
+    join(CONTENT_DIR, "calibration", "ladder.json")
+  );
 }
 
 export async function listScenariosByBlock(

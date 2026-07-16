@@ -17,7 +17,7 @@ type ValidationResult = {
   warnings: string[];
 };
 
-const VALID_TYPES = ["interview-scenario", "calibration-item", "lesson", "quiz", "warroom-incident"];
+const VALID_TYPES = ["interview-scenario", "calibration-item", "calibration-ladder", "lesson", "quiz", "warroom-incident"];
 const VALID_BLOCKS = ["A", "B", "C"];
 const VALID_DIFFICULTIES = ["junior", "mid", "senior", "staff"];
 const VALID_INCIDENT_LEVELS = ["mid", "senior"];
@@ -356,6 +356,56 @@ function validateCalibration(
   }
 }
 
+function validateCalibrationLadder(
+  data: unknown,
+  errors: string[],
+  warnings: string[]
+) {
+  const ladder = data as Record<string, unknown>;
+
+  if (!ladder.id || typeof ladder.id !== "string") {
+    errors.push("Missing or invalid 'id'");
+  }
+
+  if (!ladder.type || ladder.type !== "calibration-ladder") {
+    errors.push("Type must be 'calibration-ladder'");
+  }
+
+  if (!ladder.title || typeof ladder.title !== "string") {
+    errors.push("Missing or invalid 'title'");
+  }
+
+  if (typeof ladder.free !== "boolean") {
+    errors.push("'free' must be a boolean");
+  }
+
+  const rungs = ladder.rungs as Array<Record<string, unknown>> | undefined;
+  if (!Array.isArray(rungs) || rungs.length < 1) {
+    errors.push("'rungs' must be a non-empty array");
+  } else {
+    rungs.forEach((rung, i) => {
+      if (typeof rung.rung !== "number" || rung.rung < 1 || rung.rung > 5) {
+        errors.push(`rungs[${i}]: 'rung' must be a number between 1 and 5`);
+      }
+      if (!rung.title || typeof rung.title !== "string") {
+        errors.push(`rungs[${i}]: Missing or invalid 'title'`);
+      }
+      if (!rung.prompt || typeof rung.prompt !== "string") {
+        errors.push(`rungs[${i}]: Missing or invalid 'prompt'`);
+      }
+      const options = rung.options as Array<Record<string, unknown>> | undefined;
+      if (!Array.isArray(options) || options.length < 2) {
+        errors.push(`rungs[${i}]: 'options' must have at least 2 options`);
+      } else {
+        const correctCount = options.filter((o) => o.isCorrect === true).length;
+        if (correctCount !== 1) {
+          errors.push(`rungs[${i}]: must have exactly 1 correct option`);
+        }
+      }
+    });
+  }
+}
+
 function validateExercise(
   ex: unknown,
   index: number,
@@ -421,6 +471,8 @@ async function validateFile(filePath: string): Promise<ValidationResult> {
       validateScenario(data, errors, warnings);
     } else if (type === "calibration-item") {
       validateCalibration(data, errors, warnings);
+    } else if (type === "calibration-ladder") {
+      validateCalibrationLadder(data, errors, warnings);
     } else if (type === "warroom-incident") {
       validateWarRoomIncident(data, errors, warnings);
     }

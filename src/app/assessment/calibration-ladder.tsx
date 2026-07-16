@@ -1,81 +1,16 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Button, Card, Badge } from "@/components";
+import type { CalibrationLadderRung } from "@/types/content";
 
-interface LadderRung {
-  rung: number;
-  title: string;
-  difficulty: string;
-  prompt: string;
-  options: {
-    id: string;
-    label: string;
-    isCorrect: boolean;
-  }[];
+interface CalibrationLadderProps {
+  rungs: CalibrationLadderRung[];
 }
-
-const LADDER_RUNGS: LadderRung[] = [
-  {
-    rung: 1,
-    title: "Event Loop Basics",
-    difficulty: "junior",
-    prompt: "What will be logged first?",
-    options: [
-      { id: "a", label: "setTimeout callback", isCorrect: false },
-      { id: "b", label: "Promise.then callback", isCorrect: true },
-      { id: "c", label: "They run in parallel", isCorrect: false },
-    ],
-  },
-  {
-    rung: 2,
-    title: "Closure Behavior",
-    difficulty: "junior",
-    prompt: "After the loop, what does arr[0]() return?",
-    options: [
-      { id: "a", label: "0", isCorrect: false },
-      { id: "b", label: "3", isCorrect: true },
-      { id: "c", label: "undefined", isCorrect: false },
-    ],
-  },
-  {
-    rung: 3,
-    title: "React Re-render",
-    difficulty: "mid",
-    prompt: "Why does this component re-render infinitely?",
-    options: [
-      { id: "a", label: "Missing dependency in useEffect", isCorrect: false },
-      { id: "b", label: "Object reference changes on every render", isCorrect: true },
-      { id: "c", label: "State is mutated directly", isCorrect: false },
-    ],
-  },
-  {
-    rung: 4,
-    title: "Memory Leak Pattern",
-    difficulty: "senior",
-    prompt: "Which pattern causes memory leaks in this subscription code?",
-    options: [
-      { id: "a", label: "Event listener not removed on unmount", isCorrect: true },
-      { id: "b", label: "Closure captures too much context", isCorrect: false },
-      { id: "c", label: "WeakMap should be used instead of Map", isCorrect: false },
-    ],
-  },
-  {
-    rung: 5,
-    title: "Concurrent Rendering",
-    difficulty: "senior",
-    prompt: "Why might this component show stale data with concurrent features?",
-    options: [
-      { id: "a", label: "Missing Suspense boundary", isCorrect: false },
-      { id: "b", label: "External store not useSyncExternalStore-aware", isCorrect: true },
-      { id: "c", label: "useTransition timeout too short", isCorrect: false },
-    ],
-  },
-];
 
 type LadderState = "intro" | "running" | "complete";
 
-export function CalibrationLadder() {
+export function CalibrationLadder({ rungs }: CalibrationLadderProps) {
   const [state, setState] = useState<LadderState>("intro");
   const [currentRung, setCurrentRung] = useState(0);
   const [stumbles, setStumbles] = useState(0);
@@ -83,8 +18,8 @@ export function CalibrationLadder() {
   const [showResult, setShowResult] = useState(false);
   const [breakingPoint, setBreakingPoint] = useState<number | null>(null);
 
-  const rung = LADDER_RUNGS[currentRung];
-  const isLastRung = currentRung === LADDER_RUNGS.length - 1;
+  const rung = rungs[currentRung];
+  const isLastRung = currentRung === rungs.length - 1;
 
   function handleStart() {
     setState("running");
@@ -132,12 +67,12 @@ export function CalibrationLadder() {
       <Card className="text-center">
         <div className="mx-auto max-w-md py-8">
           <div className="mb-6 flex justify-center">
-            {[1, 2, 3, 4, 5].map((n) => (
+            {rungs.map((r) => (
               <div
-                key={n}
+                key={r.rung}
                 className="mx-1 flex h-10 w-10 items-center justify-center rounded-full border border-border-default font-mono text-sm text-text-secondary"
               >
-                {n}
+                {r.rung}
               </div>
             ))}
           </div>
@@ -145,7 +80,7 @@ export function CalibrationLadder() {
             How it works
           </h2>
           <p className="mt-4 text-text-secondary">
-            You'll face 5 progressively harder questions. The ladder stops after
+            You'll face {rungs.length} progressively harder questions. The ladder stops after
             two wrong answers — that's your breaking point, the level where
             your deep-dive should begin.
           </p>
@@ -159,7 +94,7 @@ export function CalibrationLadder() {
 
   if (state === "complete") {
     const correctCount = Object.entries(answers).filter(([idx, answerId]) => {
-      const rungData = LADDER_RUNGS[parseInt(idx)];
+      const rungData = rungs[parseInt(idx)];
       return rungData.options.find((o) => o.id === answerId)?.isCorrect;
     }).length;
 
@@ -167,7 +102,7 @@ export function CalibrationLadder() {
       <Card className="text-center">
         <div className="mx-auto max-w-md py-8">
           <div className="mb-6 flex justify-center">
-            {LADDER_RUNGS.map((r, idx) => {
+            {rungs.map((r, idx) => {
               const answer = answers[idx];
               const isCorrect = r.options.find((o) => o.id === answer)?.isCorrect;
               const wasAttempted = answer !== undefined;
@@ -198,13 +133,13 @@ export function CalibrationLadder() {
             {breakingPoint ? (
               <>
                 You got {correctCount} correct before hitting your breaking point at
-                the <strong>{LADDER_RUNGS[breakingPoint - 1]?.difficulty}</strong> level.
+                the <strong>{rungs[breakingPoint - 1]?.difficulty}</strong> level.
                 This is where your deep-dive should focus.
               </>
             ) : (
               <>
-                You completed the ladder with {correctCount} out of 5 correct.
-                {correctCount === 5
+                You completed the ladder with {correctCount} out of {rungs.length} correct.
+                {correctCount === rungs.length
                   ? " Impressive — you're ready for senior-level challenges."
                   : " Review the areas where you stumbled."}
               </>
@@ -229,7 +164,7 @@ export function CalibrationLadder() {
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <div className="flex">
-            {LADDER_RUNGS.map((r, idx) => {
+            {rungs.map((r, idx) => {
               const isCurrent = idx === currentRung;
               const isPast = idx < currentRung;
               const answer = answers[idx];
