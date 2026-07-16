@@ -1,26 +1,189 @@
+/* become.dev — design tokens · EPIC-01
+   Tailwind CSS v4 · light + dark · primary #ff4400
+   Dark mode è il default di prodotto: in app/layout.tsx imposta <html className="dark">
+   e togli la classe per la light mode (o gestiscila con un theme switcher). */
+
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* ---- light mode ---- */
+
+  /* brand — in light il fill si scurisce: #ff4400 pieno su bianco vibra
+     e il testo scuro sopra affatica; il tono puro resta per accenti non testuali */
+  --primary: #cc3700;            /* fill interattivi: bottoni, CTA · testo bianco 5.1:1 AA */
+  --primary-hover: #b53100;
+  --primary-accent: #ff4400;     /* SOLO non-text: progress, indicatore tab, focus ring (3.4:1 ≥ 3:1) */
+  --primary-text: #cc3700;       /* testo/link arancione su chiaro · 5.1:1 su bianco, AA */
+  --primary-soft: #fff0ea;       /* sfondo pill cookies, badge brand */
+  --on-primary: #ffffff;         /* testo sui fill primari in light */
+
+  /* neutri — stone, caldi per armonizzare con l'arancione */
+  --background: #fafaf9;         /* pagina */
+  --surface: #ffffff;            /* card, pannelli */
+  --surface-muted: #f3f2f0;      /* code block bg, badge neutri, righe alternate */
+  --text-primary: #1c1917;
+  --text-secondary: #57534e;
+  --text-tertiary: #a8a29c;      /* hint, placeholder, stati disabilitati */
+  --border: #e7e5e2;             /* hairline default */
+  --border-strong: #d6d3d1;      /* input, hover */
+
+  /* semantici (esercizi, quiz, toast) */
+  --success: #3f7a1c;
+  --success-soft: #f0f6ea;
+  --success-border: #6c9a4e;
+  --warning: #9a6700;
+  --warning-soft: #fbf3e0;
+  --danger: #b3261e;
+  --danger-soft: #fdecea;
+  --info: #185fa5;
+  --info-soft: #e9f2fb;
+
+  /* lock states — tre lock, tre linguaggi (vedi EPIC-07) */
+  --lock-completion: var(--text-tertiary);  /* "completa P01" — neutro */
+  --lock-purchase: var(--primary-text);     /* "richiede acquisto" — brand, è una CTA */
+
+  --ring: #ff4400;               /* focus ring non testuale: il tono pieno qui va bene */
+}
+
+.dark {
+  /* ---- dark mode (default di prodotto) ---- */
+
+  --primary: #ff4400;            /* qui il fill pieno funziona: lo sfondo scuro lo assorbe */
+  --primary-hover: #ff5c1f;
+  --primary-accent: #ff4400;
+  --primary-text: #ff7733;       /* 7:1 su #121211, AA/AAA large */
+  --primary-soft: #2a160c;
+  --on-primary: #1f0d04;         /* testo scuro su #ff4400 · 4.9:1 AA */
+
+  --background: #121211;         /* quasi nero, leggermente caldo */
+  --surface: #171615;
+  --surface-muted: #1c1b1a;
+  --text-primary: #f5f4f2;
+  --text-secondary: #a8a29c;
+  --text-tertiary: #6b6660;
+  --border: #2a2825;
+  --border-strong: #3a3835;
+
+  --success: #a9d384;
+  --success-soft: #18230f;
+  --success-border: #4e7a30;
+  --warning: #f0c674;
+  --warning-soft: #261d09;
+  --danger: #f09590;
+  --danger-soft: #2b1210;
+  --info: #85b7eb;
+  --info-soft: #0d1f30;
+
+  --lock-completion: var(--text-tertiary);
+  --lock-purchase: var(--primary-text);
+
+  --ring: #ff7733;
 }
 
 @theme inline {
+  /* colori → utility tailwind: bg-primary, text-secondary, border-default, ecc. */
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-accent: var(--primary-accent);
+  --color-primary-text: var(--primary-text);
+  --color-primary-soft: var(--primary-soft);
+  --color-on-primary: var(--on-primary);
+
   --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-tertiary: var(--text-tertiary);
+  --color-border-default: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-border: var(--success-border);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+
+  --color-lock-completion: var(--lock-completion);
+  --color-lock-purchase: var(--lock-purchase);
+  --color-ring: var(--ring);
+
+  /* tipografia — Poppins solo per heading, e solo 500 */
+  --font-display: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --text-xs: 0.75rem;     /* 12 — badge, meta */
+  --text-sm: 0.8125rem;   /* 13 — UI di default */
+  --text-base: 0.9375rem; /* 15 — body lezioni */
+  --text-lg: 1.1875rem;   /* 19 — titolo lezione */
+  --text-xl: 1.5rem;      /* 24 — titolo modulo */
+  --text-2xl: 2rem;       /* 32 — hero, numeri dashboard */
+
+  /* raggi e spaziatura */
+  --radius-sm: 6px;
+  --radius-md: 8px;       /* bottoni, input, code block */
+  --radius-lg: 12px;      /* card */
+  --radius-full: 999px;   /* pill, progress */
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    background: var(--background);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 500; /* mai 600/700: il peso lo dà la scala, non il grassetto */
+  }
+
+  code, pre, kbd {
+    font-family: var(--font-mono);
+  }
+
+  /* WCAG 2.2 — focus sempre visibile, mai outline: none senza sostituto */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+/* ---- regole d'uso (per Storybook / CONTRIBUTING) ----
+
+   Budget arancione: max un'azione primaria per vista. Il brand appare solo su:
+   bottone primario, tab/nav attiva, progress bar, contatore cookies, lock di acquisto.
+   Tutto il resto è neutro o semantico.
+
+   Due ruoli del brand, mai invertiti:
+   - primary (fill interattivi con testo): #cc3700 in light / #ff4400 in dark
+   - primary-accent (non-text: progress, indicatori, ring): sempre #ff4400
+
+   Bottone primario:   bg-primary text-on-primary hover:bg-primary-hover
+   Bottone secondario: bg-transparent text-text-primary border border-border-strong
+   Progress/indicatori: bg-primary-accent (nessun testo sopra)
+   Link / testo brand: text-primary-text  (mai #ff4400 come testo su chiaro: 3.4:1)
+   Pill cookies:       bg-primary-soft text-primary-text rounded-full
+   Lock completamento: text-lock-completion + icona lucchetto
+   Lock acquisto:      text-lock-purchase + CTA — è un invito, non un divieto
+*/
