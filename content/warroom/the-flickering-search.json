@@ -1,0 +1,226 @@
+{
+  "id": "race-condition-search",
+  "slug": "the-flickering-search",
+  "type": "warroom-incident",
+  "title": "The Flickering Search",
+  "summary": "Users report that search results briefly show correct matches, then suddenly change to display wrong or outdated results.",
+  "level": "mid",
+  "durationMin": 18,
+  "tags": ["React", "SPA", "search", "async", "production"],
+  "free": false,
+  "createdAt": "2026-07-16",
+  "updatedAt": "2026-07-16",
+
+  "briefing": {
+    "severity": "medium",
+    "reportedBy": "Product Manager",
+    "environment": "Production",
+    "timeOfFirstReport": "Tuesday 14:22 CET",
+    "summary": "Multiple users have reported that the product search feature behaves erratically. When typing a search query, results appear to 'flicker' - showing correct results momentarily before switching to seemingly unrelated results. The issue is most noticeable when typing quickly.",
+    "customerReports": [
+      "\"I searched for 'keyboard' but the results showed stuff for 'key' after a second. Had to search again.\" — @techuser42",
+      "\"Search is broken. I type 'monitor stand' and it keeps showing results for random partial words.\" — Enterprise customer ticket #4891",
+      "\"Results jump around when I type fast. If I wait a few seconds between keystrokes it works fine.\" — QA internal report"
+    ],
+    "whatWeKnow": [
+      "Issue appeared after last Thursday's deploy",
+      "Backend logs show search requests completing out of order relative to when they were initiated",
+      "The search-products endpoint added a caching layer last week; cache misses route to a slower replica",
+      "No errors in browser console or server logs",
+      "The issue does not reproduce when typing slowly (one character per second)"
+    ],
+    "mission": [
+      "Review the git history to identify the relevant change",
+      "Find the bug in the code",
+      "Identify the root cause and select the correct fix"
+    ]
+  },
+
+  "files": [
+    {
+      "name": "SearchResults.tsx",
+      "path": "src/components/SearchResults.tsx",
+      "language": "typescript",
+      "content": "import { useState, useEffect } from 'react';\nimport { searchProducts } from '../api/products';\nimport { ProductCard } from './ProductCard';\nimport { SearchSkeleton } from './SearchSkeleton';\nimport { useDebounce } from '../hooks/useDebounce';\n\ninterface SearchResultsProps {\n  query: string;\n  category?: string;\n}\n\nexport function SearchResults({ query, category }: SearchResultsProps) {\n  const [results, setResults] = useState<Product[]>([]);\n  const [isLoading, setIsLoading] = useState(false);\n  const [error, setError] = useState<string | null>(null);\n\n  // Debounce to avoid hammering the API on every keystroke\n  const debouncedQuery = useDebounce(query, 300);\n\n  useEffect(() => {\n    if (!debouncedQuery.trim()) {\n      setResults([]);\n      return;\n    }\n\n    setIsLoading(true);\n    setError(null);\n\n    searchProducts(debouncedQuery, category)\n      .then((data) => {\n        setResults(data.products);\n        setIsLoading(false);\n      })\n      .catch((err) => {\n        setError(err.message);\n        setIsLoading(false);\n      });\n  }, [debouncedQuery, category]);\n\n  if (error) {\n    return <div className=\"search-error\">{error}</div>;\n  }\n\n  if (isLoading) {\n    return <SearchSkeleton count={6} />;\n  }\n\n  if (results.length === 0 && debouncedQuery) {\n    return <div className=\"no-results\">No products found for \"{debouncedQuery}\"</div>;\n  }\n\n  return (\n    <div className=\"search-results-grid\">\n      {results.map((product) => (\n        <ProductCard key={product.id} product={product} />\n      ))}\n    </div>\n  );\n}"
+    },
+    {
+      "name": "UserProfile.tsx",
+      "path": "src/components/UserProfile.tsx",
+      "language": "typescript",
+      "content": "import { useState, useEffect } from 'react';\nimport { fetchUserProfile } from '../api/users';\nimport { ProfileSkeleton } from './ProfileSkeleton';\n\ninterface UserProfileProps {\n  userId: string;\n}\n\nexport function UserProfile({ userId }: UserProfileProps) {\n  const [profile, setProfile] = useState<UserProfile | null>(null);\n  const [isLoading, setIsLoading] = useState(true);\n  const [error, setError] = useState<string | null>(null);\n\n  useEffect(() => {\n    const controller = new AbortController();\n\n    setIsLoading(true);\n    setError(null);\n\n    fetchUserProfile(userId, { signal: controller.signal })\n      .then((data) => {\n        setProfile(data);\n        setIsLoading(false);\n      })\n      .catch((err) => {\n        if (err.name === 'AbortError') return;\n        setError(err.message);\n        setIsLoading(false);\n      });\n\n    return () => controller.abort();\n  }, [userId]);\n\n  if (error) return <div className=\"profile-error\">{error}</div>;\n  if (isLoading) return <ProfileSkeleton />;\n  if (!profile) return null;\n\n  return (\n    <div className=\"user-profile\">\n      <img src={profile.avatar} alt={profile.name} />\n      <h2>{profile.name}</h2>\n      <p>{profile.bio}</p>\n    </div>\n  );\n}"
+    },
+    {
+      "name": "products.ts",
+      "path": "src/api/products.ts",
+      "language": "typescript",
+      "content": "const API_BASE = process.env.NEXT_PUBLIC_API_URL || '/api';\n\nexport interface Product {\n  id: string;\n  name: string;\n  price: number;\n  description: string;\n  imageUrl: string;\n  category: string;\n}\n\nexport interface SearchResponse {\n  products: Product[];\n  total: number;\n  page: number;\n}\n\nexport async function searchProducts(\n  query: string,\n  category?: string,\n  options?: { signal?: AbortSignal }\n): Promise<SearchResponse> {\n  const params = new URLSearchParams({ q: query });\n  if (category) params.set('category', category);\n\n  const response = await fetch(\n    `${API_BASE}/search/products?${params}`,\n    { signal: options?.signal }\n  );\n\n  if (!response.ok) {\n    throw new Error('Search request failed');\n  }\n\n  return response.json();\n}\n\nexport async function getProductById(id: string): Promise<Product> {\n  const response = await fetch(`${API_BASE}/products/${id}`);\n  if (!response.ok) throw new Error('Product not found');\n  return response.json();\n}"
+    }
+  ],
+
+  "gitHistory": {
+    "commits": [
+      {
+        "hash": "e7a3f21",
+        "author": "Dana Park",
+        "date": "3 days ago",
+        "message": "fix: adjust skeleton loader height for mobile viewport",
+        "diff": "diff --git a/src/components/SearchSkeleton.tsx b/src/components/SearchSkeleton.tsx\n--- a/src/components/SearchSkeleton.tsx\n+++ b/src/components/SearchSkeleton.tsx\n@@ -12,7 +12,7 @@ export function SearchSkeleton({ count }: Props) {\n   return (\n     <div className=\"skeleton-grid\">\n       {Array.from({ length: count }).map((_, i) => (\n-        <div key={i} className=\"skeleton-card h-48\" />\n+        <div key={i} className=\"skeleton-card h-40 md:h-48\" />\n       ))}\n     </div>\n   );\n }"
+      },
+      {
+        "hash": "b2d9c84",
+        "author": "Jordan Liu",
+        "date": "5 days ago",
+        "message": "feat: add debounce to search input to reduce API calls",
+        "isCulprit": true,
+        "diff": "diff --git a/src/components/SearchResults.tsx b/src/components/SearchResults.tsx\n--- a/src/components/SearchResults.tsx\n+++ b/src/components/SearchResults.tsx\n@@ -1,5 +1,6 @@\n import { useState, useEffect } from 'react';\n import { searchProducts } from '../api/products';\n+import { useDebounce } from '../hooks/useDebounce';\n \n export function SearchResults({ query, category }: SearchResultsProps) {\n   const [results, setResults] = useState<Product[]>([]);\n@@ -7,13 +8,16 @@ export function SearchResults({ query, category }: SearchResultsProps) {\n   const [isLoading, setIsLoading] = useState(false);\n   const [error, setError] = useState<string | null>(null);\n \n+  // Debounce to avoid hammering the API on every keystroke\n+  const debouncedQuery = useDebounce(query, 300);\n+\n   useEffect(() => {\n-    if (!query.trim()) {\n+    if (!debouncedQuery.trim()) {\n       setResults([]);\n       return;\n     }\n \n     setIsLoading(true);\n     setError(null);\n \n-    searchProducts(query, category)\n+    searchProducts(debouncedQuery, category)\n       .then((data) => {\n         setResults(data.products);\n         setIsLoading(false);\n@@ -22,7 +26,7 @@ export function SearchResults({ query, category }: SearchResultsProps) {\n         setError(err.message);\n         setIsLoading(false);\n       });\n-  }, [query, category]);\n+  }, [debouncedQuery, category]);"
+      },
+      {
+        "hash": "a91f5e2",
+        "author": "Alex Chen",
+        "date": "6 days ago",
+        "message": "perf: add caching layer to search-products endpoint",
+        "diff": "diff --git a/server/routes/search.ts b/server/routes/search.ts\n--- a/server/routes/search.ts\n+++ b/server/routes/search.ts\n@@ -8,6 +8,15 @@ router.get('/products', async (req, res) => {\n   const { q, category } = req.query;\n \n+  // Check cache first\n+  const cacheKey = `search:${q}:${category || 'all'}`;\n+  const cached = await redis.get(cacheKey);\n+  if (cached) {\n+    return res.json(JSON.parse(cached));\n+  }\n+\n+  // Cache miss: query the read replica (slower but doesn't impact primary)\n   const results = await searchService.query(q, category);\n+  await redis.setex(cacheKey, 300, JSON.stringify(results));\n   res.json(results);\n });"
+      },
+      {
+        "hash": "f4c2187",
+        "author": "Jordan Liu",
+        "date": "8 days ago",
+        "message": "refactor: extract UserProfile into standalone component",
+        "diff": "diff --git a/src/components/UserProfile.tsx b/src/components/UserProfile.tsx\nnew file mode 100644\n--- /dev/null\n+++ b/src/components/UserProfile.tsx\n@@ -0,0 +1,42 @@\n+import { useState, useEffect } from 'react';\n+import { fetchUserProfile } from '../api/users';\n+\n+export function UserProfile({ userId }: UserProfileProps) {\n+  const [profile, setProfile] = useState<UserProfile | null>(null);\n+  const [isLoading, setIsLoading] = useState(true);\n+\n+  useEffect(() => {\n+    const controller = new AbortController();\n+\n+    fetchUserProfile(userId, { signal: controller.signal })\n+      .then((data) => setProfile(data))\n+      .catch((err) => {\n+        if (err.name === 'AbortError') return;\n+        console.error(err);\n+      });\n+\n+    return () => controller.abort();\n+  }, [userId]);"
+      },
+      {
+        "hash": "8d3b6a9",
+        "author": "Dana Park",
+        "date": "12 days ago",
+        "message": "feat: add signal support to API client functions",
+        "diff": "diff --git a/src/api/products.ts b/src/api/products.ts\n--- a/src/api/products.ts\n+++ b/src/api/products.ts\n@@ -12,11 +12,14 @@\n export async function searchProducts(\n   query: string,\n-  category?: string\n+  category?: string,\n+  options?: { signal?: AbortSignal }\n ): Promise<SearchResponse> {\n   const params = new URLSearchParams({ q: query });\n   if (category) params.set('category', category);\n \n-  const response = await fetch(`${API_BASE}/search/products?${params}`);\n+  const response = await fetch(\n+    `${API_BASE}/search/products?${params}`,\n+    { signal: options?.signal }\n+  );"
+      }
+    ],
+    "blame": "b2d9c84 (Jordan Liu   5 days ago)  1: import { useState, useEffect } from 'react';\nb2d9c84 (Jordan Liu   5 days ago)  2: import { searchProducts } from '../api/products';\nb2d9c84 (Jordan Liu   5 days ago)  3: import { ProductCard } from './ProductCard';\nb2d9c84 (Jordan Liu   5 days ago)  4: import { SearchSkeleton } from './SearchSkeleton';\nb2d9c84 (Jordan Liu   5 days ago)  5: import { useDebounce } from '../hooks/useDebounce';\nb2d9c84 (Jordan Liu   5 days ago)  6:\nb2d9c84 (Jordan Liu   5 days ago)  7: interface SearchResultsProps {\nb2d9c84 (Jordan Liu   5 days ago)  8:   query: string;\nb2d9c84 (Jordan Liu   5 days ago)  9:   category?: string;\nb2d9c84 (Jordan Liu   5 days ago) 10: }\nb2d9c84 (Jordan Liu   5 days ago) 11:\nb2d9c84 (Jordan Liu   5 days ago) 12: export function SearchResults({ query, category }: SearchResultsProps) {\nb2d9c84 (Jordan Liu   5 days ago) 13:   const [results, setResults] = useState<Product[]>([]);\nb2d9c84 (Jordan Liu   5 days ago) 14:   const [isLoading, setIsLoading] = useState(false);\nb2d9c84 (Jordan Liu   5 days ago) 15:   const [error, setError] = useState<string | null>(null);\nb2d9c84 (Jordan Liu   5 days ago) 16:\nb2d9c84 (Jordan Liu   5 days ago) 17:   // Debounce to avoid hammering the API on every keystroke\nb2d9c84 (Jordan Liu   5 days ago) 18:   const debouncedQuery = useDebounce(query, 300);\nb2d9c84 (Jordan Liu   5 days ago) 19:\nb2d9c84 (Jordan Liu   5 days ago) 20:   useEffect(() => {\nb2d9c84 (Jordan Liu   5 days ago) 21:     if (!debouncedQuery.trim()) {\nb2d9c84 (Jordan Liu   5 days ago) 22:       setResults([]);\nb2d9c84 (Jordan Liu   5 days ago) 23:       return;\nb2d9c84 (Jordan Liu   5 days ago) 24:     }\nb2d9c84 (Jordan Liu   5 days ago) 25:\nb2d9c84 (Jordan Liu   5 days ago) 26:     setIsLoading(true);\nb2d9c84 (Jordan Liu   5 days ago) 27:     setError(null);\nb2d9c84 (Jordan Liu   5 days ago) 28:\nb2d9c84 (Jordan Liu   5 days ago) 29:     searchProducts(debouncedQuery, category)\nb2d9c84 (Jordan Liu   5 days ago) 30:       .then((data) => {\nb2d9c84 (Jordan Liu   5 days ago) 31:         setResults(data.products);\nb2d9c84 (Jordan Liu   5 days ago) 32:         setIsLoading(false);\nb2d9c84 (Jordan Liu   5 days ago) 33:       })\nb2d9c84 (Jordan Liu   5 days ago) 34:       .catch((err) => {\nb2d9c84 (Jordan Liu   5 days ago) 35:         setError(err.message);\nb2d9c84 (Jordan Liu   5 days ago) 36:         setIsLoading(false);\nb2d9c84 (Jordan Liu   5 days ago) 37:       });\nb2d9c84 (Jordan Liu   5 days ago) 38:   }, [debouncedQuery, category]);"
+  },
+
+  "findTheBug": {
+    "buggyLines": [
+      {
+        "file": "src/components/SearchResults.tsx",
+        "lines": [29, 30, 31, 32, 33]
+      }
+    ],
+    "scoring": {
+      "pointsPerCorrectLine": 8,
+      "penaltyPerWrongLine": 4,
+      "bonusAllFound": 10
+    }
+  },
+
+  "rootCause": {
+    "question": "What is the root cause of the flickering search results?",
+    "options": [
+      {
+        "id": "a",
+        "text": "The debounce delay is too short, causing requests to fire before the user finishes typing."
+      },
+      {
+        "id": "b",
+        "text": "The effect has no cleanup, so a slow response from an earlier query overwrites the current results."
+      },
+      {
+        "id": "c",
+        "text": "The backend caching layer causes some requests to be served faster than others unpredictably."
+      },
+      {
+        "id": "d",
+        "text": "The loading state resets results prematurely, causing a flash of empty content between queries."
+      }
+    ],
+    "correctIndex": 1,
+    "points": 25
+  },
+
+  "fixChoice": {
+    "question": "Which fix correctly prevents stale results from appearing?",
+    "options": [
+      {
+        "id": "a",
+        "label": "A",
+        "diff": " useEffect(() => {\n   if (!debouncedQuery.trim()) {\n     setResults([]);\n     return;\n   }\n \n+  const controller = new AbortController();\n   setIsLoading(true);\n   setError(null);\n \n-  searchProducts(debouncedQuery, category)\n+  searchProducts(debouncedQuery, category, { signal: controller.signal })\n     .then((data) => {\n       setResults(data.products);\n       setIsLoading(false);\n     })\n     .catch((err) => {\n+      if (err.name === 'AbortError') return;\n       setError(err.message);\n       setIsLoading(false);\n     });\n+\n+  return () => controller.abort();\n }, [debouncedQuery, category]);",
+        "correct": true
+      },
+      {
+        "id": "b",
+        "label": "B",
+        "diff": " useEffect(() => {\n   if (!debouncedQuery.trim()) {\n     setResults([]);\n     return;\n   }\n \n+  if (isLoading) return; // Skip if already fetching\n+\n   setIsLoading(true);\n   setError(null);\n \n   searchProducts(debouncedQuery, category)\n     .then((data) => {\n       setResults(data.products);\n       setIsLoading(false);\n     })\n     .catch((err) => {\n       setError(err.message);\n       setIsLoading(false);\n     });\n-}, [debouncedQuery, category]);\n+}, [debouncedQuery, category, isLoading]);",
+        "correct": false
+      },
+      {
+        "id": "c",
+        "label": "C",
+        "diff": "-const debouncedQuery = useDebounce(query, 300);\n+const debouncedQuery = useDebounce(query, 800);\n \n useEffect(() => {\n   if (!debouncedQuery.trim()) {\n     setResults([]);\n     return;\n   }",
+        "correct": false
+      }
+    ],
+    "points": 20
+  },
+
+  "solution": {
+    "rootCause": "The useEffect fetches data but has no cleanup function. When the query changes rapidly, multiple requests are in flight simultaneously. If an earlier request takes longer (due to cache miss routing to a slower replica), its response arrives after a later request and overwrites the correct results.",
+    "explanation": "This is a race condition between async responses. The debounce reduces request frequency but does not guarantee response order. Consider this sequence:\n\n1. User types \"rea\" (debounced) - Request A fires\n2. User types \"react\" (debounced) - Request B fires\n3. Request B hits cache, returns in 50ms with results for \"react\"\n4. Request A has cache miss, routes to slow replica, returns in 200ms with results for \"rea\"\n5. Results for \"rea\" overwrite results for \"react\"\n\nThe fix uses AbortController to cancel the previous request when the effect re-runs. This ensures only the response for the current query can update state. The API client already supports the signal parameter (added in commit 8d3b6a9), but SearchResults never uses it.\n\nNote that UserProfile.tsx in the same codebase correctly implements this pattern.",
+    "before": "useEffect(() => {\n  if (!debouncedQuery.trim()) {\n    setResults([]);\n    return;\n  }\n\n  setIsLoading(true);\n  setError(null);\n\n  searchProducts(debouncedQuery, category)\n    .then((data) => {\n      setResults(data.products);\n      setIsLoading(false);\n    })\n    .catch((err) => {\n      setError(err.message);\n      setIsLoading(false);\n    });\n}, [debouncedQuery, category]);",
+    "after": "useEffect(() => {\n  if (!debouncedQuery.trim()) {\n    setResults([]);\n    return;\n  }\n\n  const controller = new AbortController();\n  setIsLoading(true);\n  setError(null);\n\n  searchProducts(debouncedQuery, category, { signal: controller.signal })\n    .then((data) => {\n      setResults(data.products);\n      setIsLoading(false);\n    })\n    .catch((err) => {\n      if (err.name === 'AbortError') return;\n      setError(err.message);\n      setIsLoading(false);\n    });\n\n  return () => controller.abort();\n}, [debouncedQuery, category]);"
+  },
+
+  "postMortem": {
+    "incidentSummary": "On Tuesday at 14:22 CET, users reported that product search results were flickering, showing correct results briefly before switching to results for earlier partial queries. The issue affected all users who typed quickly in the search box. Root cause was a race condition where slow responses from cache misses overwrote faster responses from cached queries.",
+    "timeline": [
+      { "time": "14:22", "event": "First user report via Twitter" },
+      { "time": "14:35", "event": "Product Manager creates P2 ticket" },
+      { "time": "14:50", "event": "Engineering begins investigation" },
+      { "time": "15:10", "event": "Reproduced locally by typing quickly in search" },
+      { "time": "15:25", "event": "Backend logs confirm out-of-order response completion" },
+      { "time": "15:40", "event": "Root cause identified: missing request cancellation" },
+      { "time": "16:00", "event": "Fix deployed using existing AbortController support" },
+      { "time": "16:15", "event": "Users confirm resolution" }
+    ],
+    "rootCause": "SearchResults.tsx fetched data in a useEffect without a cleanup function. When the debounced query changed, new requests fired without cancelling previous ones. Cache misses routed to a slower read replica, causing earlier requests to sometimes complete after later ones. The stale response overwrote current results.",
+    "impact": [
+      "Users affected: all users of product search",
+      "Duration: 5 days (since debounce commit, but exacerbated by caching change)",
+      "Business impact: increased bounce rate on search pages, support tickets"
+    ],
+    "resolution": "Added AbortController to the search effect. The API client already supported the signal parameter (added two weeks prior). The cleanup function now aborts in-flight requests when the query changes, ensuring only the current request can update state.",
+    "prevention": [
+      "Add ESLint rule to warn when useEffect with async calls lacks cleanup",
+      "Code review checklist: verify data-fetching effects handle request cancellation",
+      "Document the AbortController pattern in team wiki with examples",
+      "Add integration test that simulates rapid query changes"
+    ],
+    "pattern": "This is **stale response overwrite**, a race condition where async operations complete out of order and an outdated result clobbers a current one. The pattern appears whenever you fire a new request before the previous one completes: autocomplete and typeahead search, paginated navigation where users click quickly, polling that restarts on user action, and form submissions that users retry impatiently. The defensive question during code review: \"if this effect re-runs while a request is in flight, what happens to the old response?\"",
+    "whatYouCouldHaveNoticed": [
+      "\"What We Know\" stated that backend logs show requests completing out of order relative to when they were initiated. Out-of-order completion with no client-side ordering guarantee is the signature of this bug.",
+      "UserProfile.tsx in the same codebase uses AbortController correctly. The asymmetry between two components written by the same author (Jordan Liu) is a code-review smell.",
+      "The API client (products.ts) already accepts a signal parameter that SearchResults ignores. Unused safety infrastructure suggests the integration was incomplete."
+    ],
+    "whyPlausibleFixesFail": [
+      {
+        "option": "Increase debounce delay (Option C)",
+        "reason": "Debouncing reduces request frequency but does not guarantee response order. A 800ms debounce still allows two requests in flight if network latency exceeds 800ms. The race condition remains, just less frequent."
+      },
+      {
+        "option": "Skip fetch if already loading (Option B)",
+        "reason": "This drops user input. If the user types while a slow request is pending, their new query is ignored entirely. Worse, it adds isLoading to the dependency array, which can cause infinite loops or missed updates depending on timing."
+      },
+      {
+        "option": "Backend caching is the cause (Root cause option C)",
+        "reason": "The caching layer explains why some requests are slower, but it is not the bug. Variable latency is normal in distributed systems. The client must handle out-of-order responses regardless of why they occur."
+      },
+      {
+        "option": "Debounce is too short (Root cause option A)",
+        "reason": "A longer debounce would reduce how often the race occurs but would not eliminate it. The bug is not the request frequency; it is the lack of response ordering."
+      },
+      {
+        "option": "Loading state causes flash (Root cause option D)",
+        "reason": "The loading state is handled correctly. The symptom is not a flash of empty content but a replacement of correct results with stale ones, which happens in the then() callback, not during the loading phase."
+      }
+    ]
+  }
+}

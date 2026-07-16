@@ -11,6 +11,16 @@
       "durationMin": 25,
       "tags": ["React", "SPA", "production", "memory"],
       "free": false
+    },
+    {
+      "id": "race-condition-search",
+      "slug": "the-flickering-search",
+      "title": "The Flickering Search",
+      "summary": "Users report that search results briefly show correct matches, then suddenly change to display wrong or outdated results.",
+      "level": "mid",
+      "durationMin": 18,
+      "tags": ["React", "SPA", "search", "async", "production"],
+      "free": false
     }
   ],
   "lastUpdated": "2026-07-16T00:00:00.000Z"
