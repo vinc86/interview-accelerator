@@ -20,7 +20,7 @@ export default function ConceptsPage() {
   const [filterCategory, setFilterCategory] = useState<string | null>(null);
 
   useEffect(() => {
-    setDiscovered(getDiscoveredConcepts());
+    getDiscoveredConcepts().then(setDiscovered);
   }, []);
 
   const filteredConcepts = filterCategory
