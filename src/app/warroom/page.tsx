@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Badge, Card, LockBadge } from "@/components";
 import { isDevMode, getDevEntitlements } from "@/lib/dev-auth";
 import { listIncidents } from "@/lib/content";
+import { getCompletedIncidents, type IncidentCompletion } from "@/lib/incident-progress";
 import type { WarRoomIncidentPreview } from "@/types/content";
 
 export const metadata = {
@@ -13,7 +14,14 @@ export default async function WarRoomPage() {
   const devEntitlements = getDevEntitlements();
   const hasAccess = devEntitlements?.hasAccelerator ?? false;
 
-  const incidents = await listIncidents(hasAccess);
+  const [incidents, completedIncidents] = await Promise.all([
+    listIncidents(hasAccess),
+    getCompletedIncidents(),
+  ]);
+
+  const completionMap = new Map(
+    completedIncidents.map((c) => [c.incidentId, c])
+  );
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-12">
@@ -44,6 +52,7 @@ export default async function WarRoomPage() {
                 key={incident.id}
                 incident={incident}
                 hasAccess={hasAccess || incident.free}
+                completion={completionMap.get(incident.id)}
               />
             ))}
           </div>
@@ -77,14 +86,19 @@ export default async function WarRoomPage() {
 function IncidentCard({
   incident,
   hasAccess,
+  completion,
 }: {
   incident: WarRoomIncidentPreview;
   hasAccess: boolean;
+  completion?: IncidentCompletion;
 }) {
+  const isCompleted = !!completion;
+
   const content = (
     <div
       className={`
-        rounded-lg border bg-surface p-6 transition-colors border-border-default
+        rounded-lg border bg-surface p-6 transition-colors
+        ${isCompleted ? "border-success-border" : "border-border-default"}
         ${hasAccess ? "hover:border-border-strong" : ""}
       `}
     >
@@ -97,6 +111,14 @@ function IncidentCard({
             <h3 className="font-display text-lg text-text-primary">
               {incident.title}
             </h3>
+            {isCompleted && (
+              <span className="flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success">
+                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+                Done
+              </span>
+            )}
           </div>
           <p className="mb-4 text-sm text-text-secondary">{incident.summary}</p>
           <div className="flex flex-wrap items-center gap-2">
@@ -104,6 +126,24 @@ function IncidentCard({
             <span className="text-xs text-text-tertiary">
               ~{incident.durationMin} min
             </span>
+            {isCompleted && completion && (
+              <>
+                <span className="text-text-tertiary">·</span>
+                <span className="flex items-center gap-0.5 text-xs text-warning">
+                  {[1, 2, 3].map((star) => (
+                    <svg
+                      key={star}
+                      className={`h-3 w-3 ${star <= completion.stars ? "fill-current" : "fill-none stroke-current"}`}
+                      viewBox="0 0 24 24"
+                      strokeWidth={2}
+                    >
+                      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+                    </svg>
+                  ))}
+                </span>
+                <span className="text-xs text-text-secondary">{completion.score} pts</span>
+              </>
+            )}
             <span className="text-text-tertiary">·</span>
             {incident.tags.map((tag) => (
               <span
@@ -120,8 +160,11 @@ function IncidentCard({
           {!hasAccess && (
             <LockBadge type="purchase" label="Early Access" />
           )}
-          {hasAccess && (
+          {hasAccess && !isCompleted && (
             <span className="text-sm text-primary-text">Investigate →</span>
+          )}
+          {hasAccess && isCompleted && (
+            <span className="text-sm text-text-secondary">Review →</span>
           )}
         </div>
       </div>

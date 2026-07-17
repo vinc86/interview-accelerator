@@ -14,6 +14,7 @@ import {
 import { ConceptDiscoveryToast } from "@/components/concept-discovery-toast";
 import { getConceptsForIncident, type TechConcept } from "@/lib/concepts";
 import { discoverConcepts } from "@/lib/discovered-concepts";
+import { markIncidentComplete } from "@/lib/incident-progress";
 import { getSolutionData } from "./actions";
 import type {
   WarRoomIncident,
@@ -80,6 +81,10 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
 
   // Briefing drawer
   const [showBriefingDrawer, setShowBriefingDrawer] = useState(false);
+
+  // Completion state
+  const [markedComplete, setMarkedComplete] = useState(false);
+  const [markingComplete, setMarkingComplete] = useState(false);
 
   const currentFile = incident.files.find((f) => f.path === selectedFile);
   const buggyLinesForFile = incident.findTheBug.buggyLines.find(
@@ -179,6 +184,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     setNewlyDiscovered([]);
     setShowDiscoveryToast(false);
     setShowBriefingDrawer(false);
+    setMarkedComplete(false);
   }
 
   // Trigger concept discovery when entering solution phase
@@ -902,13 +908,36 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
             </div>
           </Card>
 
-          <div className="flex justify-center gap-4">
-            <Button variant="secondary" onClick={resetIncident}>
-              Try again
-            </Button>
-            <Button onClick={() => (window.location.href = "/warroom")}>
-              Back to War Room
-            </Button>
+          <div className="flex flex-col items-center gap-4">
+            {!markedComplete ? (
+              <Button
+                onClick={async () => {
+                  setMarkingComplete(true);
+                  await markIncidentComplete(incident.id, score, getStars());
+                  setMarkedComplete(true);
+                  setMarkingComplete(false);
+                }}
+                disabled={markingComplete}
+                className="w-full max-w-xs"
+              >
+                {markingComplete ? "Saving..." : "Mark Complete"}
+              </Button>
+            ) : (
+              <div className="flex items-center gap-2 rounded-full bg-success-soft px-4 py-2 text-sm font-medium text-success">
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+                Completed
+              </div>
+            )}
+            <div className="flex gap-4">
+              <Button variant="secondary" onClick={resetIncident}>
+                Try again
+              </Button>
+              <Button variant="ghost" onClick={() => (window.location.href = "/warroom")}>
+                Back to War Room
+              </Button>
+            </div>
           </div>
 
           {/* Discovery Toast */}
