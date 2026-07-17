@@ -163,6 +163,7 @@ export interface WarRoomIncident {
   updatedAt: string;
 
   briefing: IncidentBriefing;
+  hypothesis: HypothesisPhase;
   files: IncidentFile[];
   gitHistory: GitHistory;
   findTheBug: FindTheBugPhase;
@@ -170,6 +171,21 @@ export interface WarRoomIncident {
   fixChoice: FixChoicePhase;
   solution: IncidentSolution;
   postMortem: IncidentPostMortem;
+}
+
+// Future (NEXT phase): each completed incident mints a deck card derived from
+// postMortem.pattern + transferCheck. Spaced probes at day 2 / day 5 from the
+// dashboard. Schema is already sufficient; no new fields needed now.
+
+export interface HypothesisPhase {
+  question: string;
+  options: HypothesisOption[];
+}
+
+export interface HypothesisOption {
+  id: string;
+  text: string;
+  hypothesisDebrief: string; // For correct: confirmation; for wrong: what in the materials refuted it
 }
 
 export interface IncidentBriefing {
@@ -260,6 +276,18 @@ export interface IncidentPostMortem {
   pattern: string;
   whatYouCouldHaveNoticed: string[];
   whyPlausibleFixesFail: PlausibleFixFailure[];
+  transferCheck: TransferCheck;
+  interviewQuestions: string[];
+  tellingTheStory: string;
+}
+
+export interface TransferCheck {
+  code: string;
+  language: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
 }
 
 export interface PostMortemTimelineEvent {
