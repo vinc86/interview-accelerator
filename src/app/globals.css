@@ -57,31 +57,31 @@
   --primary-soft: #2a160c;
   --on-primary: #1f0d04;         /* testo scuro su #ff4400 · 4.9:1 AA */
 
-  --background: #121211;         /* quasi nero, leggermente caldo */
-  --surface: #171615;
-  --surface-muted: #1c1b1a;
-  --text-primary: #f5f4f2;       /* 15.8:1 su #121211 */
-  --text-secondary: #c4bfb9;     /* 9.2:1 su #121211 — was #a8a29c (6.3:1) */
-  --text-tertiary: #918a84;      /* 5.1:1 su #121211 — was #6b6660 (3.5:1), ora AA compliant */
-  --border: #2a2825;
-  --border-strong: #3a3835;
+  --background: #1a1918;         /* dark warm gray, softer than pure black */
+  --surface: #1f1e1d;
+  --surface-muted: #252423;
+  --text-primary: #e0deda;       /* 10.5:1 su #1a1918 — softer than pure white, still AAA */
+  --text-secondary: #b5b0aa;     /* 6.5:1 su #1a1918 — AA compliant */
+  --text-tertiary: #8a8580;      /* 4.5:1 su #1a1918 — AA compliant */
+  --border: #333130;
+  --border-strong: #434140;
 
-  --success: #a9d384;            /* 9.5:1 su #121211 */
-  --success-soft: #18230f;
+  --success: #9acf78;            /* 7.5:1 su #1a1918 */
+  --success-soft: #1e2914;
   --success-border: #4e7a30;
-  --warning: #f0c674;            /* 10.2:1 su #121211 */
-  --warning-soft: #261d09;
-  --danger: #f09590;             /* 8.1:1 su #121211 */
-  --danger-soft: #2b1210;
-  --info: #85b7eb;               /* 8.3:1 su #121211 */
-  --info-soft: #0d1f30;
+  --warning: #e8be6a;            /* 8.2:1 su #1a1918 */
+  --warning-soft: #2c230e;
+  --danger: #e88a85;             /* 6.5:1 su #1a1918 */
+  --danger-soft: #312018;
+  --info: #7db0e5;               /* 6.8:1 su #1a1918 */
+  --info-soft: #152535;
 
   --lock-completion: var(--text-tertiary);
   --lock-purchase: var(--primary-text);
 
   --ring: #ff7733;
 
-  --terminal-bg: #1a1a1a; /* warroom terminal: slightly lighter than background */
+  --terminal-bg: #141312; /* warroom terminal: slightly darker than background */
 }
 
 @theme inline {
