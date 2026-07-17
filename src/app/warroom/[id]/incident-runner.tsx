@@ -205,42 +205,78 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
   return (
     <div>
       {/* Progress & Score Bar */}
-      <div className="mb-6 flex items-center justify-between rounded-lg border border-border-default bg-surface p-4">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2">
-            {(["briefing", "hypothesis", "hunt", "diagnose", "fix", "solution"] as Phase[]).map((p, i) => {
+      <div className="mb-6 rounded-xl border border-border-default bg-surface p-4">
+        <div className="flex items-center justify-between">
+          {/* Step indicators */}
+          <div className="flex items-center gap-1">
+            {([
+              { key: "briefing", label: "Briefing" },
+              { key: "hypothesis", label: "Hypothesis" },
+              { key: "hunt", label: "Find Bug" },
+              { key: "diagnose", label: "Diagnose" },
+              { key: "fix", label: "Fix" },
+              { key: "solution", label: "Solution" },
+            ] as const).map((step, i, arr) => {
               const phases: Phase[] = ["briefing", "hypothesis", "hunt", "diagnose", "fix", "solution"];
               const currentIndex = phases.indexOf(phase);
+              const stepIndex = phases.indexOf(step.key);
+              const isCurrent = phase === step.key;
+              const isCompleted = currentIndex > stepIndex;
+              const isFuture = currentIndex < stepIndex;
+
               return (
-                <div
-                  key={p}
-                  className={`flex h-8 w-8 items-center justify-center rounded-full font-mono text-xs font-semibold
-                    ${phase === p ? "bg-primary text-on-primary" : ""}
-                    ${currentIndex > i ? "bg-success-soft text-success ring-1 ring-success/30" : ""}
-                    ${currentIndex < i ? "bg-surface-muted text-text-tertiary" : ""}
-                  `}
-                >
-                  {i + 1}
+                <div key={step.key} className="flex items-center">
+                  <div
+                    className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors
+                      ${isCurrent ? "bg-primary/10 text-primary" : ""}
+                      ${isCompleted ? "bg-success-soft text-success" : ""}
+                      ${isFuture ? "bg-surface-muted text-text-tertiary" : ""}
+                    `}
+                  >
+                    <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold
+                      ${isCurrent ? "bg-primary text-on-primary" : ""}
+                      ${isCompleted ? "bg-success text-white" : ""}
+                      ${isFuture ? "bg-surface text-text-tertiary ring-1 ring-border-default" : ""}
+                    `}>
+                      {isCompleted ? (
+                        <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                      ) : (
+                        i + 1
+                      )}
+                    </span>
+                    <span className="hidden sm:inline">{step.label}</span>
+                  </div>
+                  {i < arr.length - 1 && (
+                    <svg className={`mx-1 h-4 w-4 ${isCompleted ? "text-success" : "text-text-tertiary"}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                    </svg>
+                  )}
                 </div>
               );
             })}
           </div>
-        </div>
-        <div className="flex items-center gap-4">
-          {phase !== "briefing" && (
-            <button
-              onClick={() => setShowBriefingDrawer(true)}
-              className="flex items-center gap-1.5 rounded-md border border-border-default px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
-            >
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+
+          {/* Right side: briefing button + score */}
+          <div className="flex items-center gap-4">
+            {phase !== "briefing" && phase !== "solution" && (
+              <button
+                onClick={() => setShowBriefingDrawer(true)}
+                className="flex items-center gap-1.5 rounded-lg border border-border-default px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-strong hover:bg-surface-muted hover:text-text-primary"
+              >
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                </svg>
+                Briefing
+              </button>
+            )}
+            <div className="flex items-center gap-2 rounded-lg bg-surface-muted px-3 py-1.5">
+              <svg className="h-4 w-4 text-warning" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
               </svg>
-              Briefing
-            </button>
-          )}
-          <div className="text-sm">
-            <span className="text-text-tertiary">Score:</span>{" "}
-            <span className="font-mono text-primary-text">{score}</span>
+              <span className="font-mono text-sm font-semibold text-text-primary">{score}</span>
+            </div>
           </div>
         </div>
       </div>
