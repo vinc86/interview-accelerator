@@ -116,13 +116,13 @@ export default async function IncidentPage({
             A
           </span>
           <Badge>{incident.level}</Badge>
-          <span className="text-xs text-text-tertiary">
+          <span className="text-xs text-text-secondary">
             ~{incident.durationMin} min
           </span>
           {incident.tags.map((tag) => (
             <span
               key={tag}
-              className="rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-secondary"
+              className="rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-primary"
             >
               {tag}
             </span>
@@ -131,7 +131,7 @@ export default async function IncidentPage({
         <h1 className="mt-4 font-display text-3xl text-text-primary">
           {incident.title}
         </h1>
-        <p className="mt-2 text-text-secondary">{incident.summary}</p>
+        <p className="mt-2 text-text-primary">{incident.summary}</p>
       </header>
 
       <IncidentRunner incident={runnerProps} />
