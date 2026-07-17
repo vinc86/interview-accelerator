@@ -30,6 +30,7 @@ export interface IncidentRunnerProps {
     slug: string;
     title: string;
     briefing: WarRoomIncident["briefing"];
+    hypothesis: WarRoomIncident["hypothesis"];
     files: IncidentFile[];
     gitHistory: WarRoomIncident["gitHistory"];
     findTheBug: WarRoomIncident["findTheBug"];
@@ -38,7 +39,7 @@ export interface IncidentRunnerProps {
   };
 }
 
-type Phase = "briefing" | "hunt" | "diagnose" | "fix" | "solution";
+type Phase = "briefing" | "hypothesis" | "hunt" | "diagnose" | "fix" | "solution";
 
 export function IncidentRunner({ incident }: IncidentRunnerProps) {
   const [phase, setPhase] = useState<Phase>("briefing");
@@ -55,6 +56,13 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
   // Fix choice state
   const [selectedFix, setSelectedFix] = useState<string | null>(null);
   const [fixSubmitted, setFixSubmitted] = useState(false);
+
+  // Hypothesis state (FIX 7)
+  const [selectedHypothesis, setSelectedHypothesis] = useState<string | null>(null);
+
+  // Transfer check state (FIX 9)
+  const [transferAnswer, setTransferAnswer] = useState<number | null>(null);
+  const [transferSubmitted, setTransferSubmitted] = useState(false);
 
   // Scoring
   const [score, setScore] = useState(0);
@@ -160,6 +168,9 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     setCauseSubmitted(false);
     setSelectedFix(null);
     setFixSubmitted(false);
+    setSelectedHypothesis(null);
+    setTransferAnswer(null);
+    setTransferSubmitted(false);
     setScore(0);
     setSolutionData(null);
     setNewlyDiscovered([]);
@@ -213,8 +224,8 @@ ${incident.briefing.mission.map((m, i) => `${i + 1}. ${m}`).join("\n")}`;
       <div className="mb-6 flex items-center justify-between rounded-lg border border-border-default bg-surface p-4">
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2">
-            {(["briefing", "hunt", "diagnose", "fix", "solution"] as Phase[]).map((p, i) => {
-              const phases: Phase[] = ["briefing", "hunt", "diagnose", "fix", "solution"];
+            {(["briefing", "hypothesis", "hunt", "diagnose", "fix", "solution"] as Phase[]).map((p, i) => {
+              const phases: Phase[] = ["briefing", "hypothesis", "hunt", "diagnose", "fix", "solution"];
               const currentIndex = phases.indexOf(phase);
               return (
                 <div
@@ -261,8 +272,50 @@ ${incident.briefing.mission.map((m, i) => `${i + 1}. ${m}`).join("\n")}`;
                 ))}
               </ul>
             </Card>
-            <Button onClick={() => setPhase("hunt")} className="w-full">
+            <Button onClick={() => setPhase("hypothesis")} className="w-full">
               Start investigation →
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Hypothesis Phase (FIX 7) */}
+      {phase === "hypothesis" && (
+        <div className="mx-auto max-w-2xl">
+          <Card className="mb-6 border-primary-accent">
+            <h3 className="mb-2 font-display text-lg text-text-primary">
+              {incident.hypothesis.question}
+            </h3>
+            <p className="text-sm text-text-secondary">
+              No points — commit to a theory. Real incident response starts with a hypothesis, not with the code.
+            </p>
+          </Card>
+
+          <div className="space-y-3">
+            {incident.hypothesis.options.map((option) => {
+              const isSelected = selectedHypothesis === option.id;
+
+              return (
+                <button
+                  key={option.id}
+                  onClick={() => setSelectedHypothesis(option.id)}
+                  className={`w-full rounded-lg border p-4 text-left transition-all
+                    ${isSelected ? "border-primary ring-1 ring-primary" : "border-border-default hover:border-border-strong"}
+                  `}
+                >
+                  <p className="text-sm text-text-primary">{option.text}</p>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-6">
+            <Button
+              onClick={() => setPhase("hunt")}
+              disabled={!selectedHypothesis}
+              className="w-full"
+            >
+              Continue to investigation →
             </Button>
           </div>
         </div>
@@ -452,6 +505,54 @@ ${incident.briefing.mission.map((m, i) => `${i + 1}. ${m}`).join("\n")}`;
 
           {solutionData ? (
             <>
+              {/* Your Run (FIX 8) */}
+              <Card className="border-info-border">
+                <h3 className="mb-4 font-display text-xl text-text-primary">
+                  Your Run
+                </h3>
+                <div className="space-y-2 text-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="text-text-tertiary">Initial hypothesis:</span>
+                    <span className="text-text-primary">
+                      {incident.hypothesis.options.find((o) => o.id === selectedHypothesis)?.text || "None selected"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-text-tertiary">Diagnosis:</span>
+                    <span className={selectedCause === incident.rootCause.options[incident.rootCause.correctIndex]?.id ? "text-success" : "text-danger"}>
+                      {selectedCause === incident.rootCause.options[incident.rootCause.correctIndex]?.id ? "Correct" : "Incorrect"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-text-tertiary">Fix:</span>
+                    <span className={incident.fixChoice.options.find((o) => o.id === selectedFix)?.correct ? "text-success" : "text-danger"}>
+                      {incident.fixChoice.options.find((o) => o.id === selectedFix)?.correct ? "Correct" : "Incorrect"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Hypothesis debrief if wrong */}
+                {(() => {
+                  const correctHypothesisId = incident.hypothesis.options.find(
+                    (o) => o.hypothesisDebrief.toLowerCase().startsWith("correct")
+                  )?.id;
+                  const selectedOption = incident.hypothesis.options.find((o) => o.id === selectedHypothesis);
+                  const wasHypothesisWrong = selectedHypothesis && selectedHypothesis !== correctHypothesisId;
+
+                  if (wasHypothesisWrong && selectedOption) {
+                    return (
+                      <div className="mt-4 rounded-lg border border-warning-border bg-warning-soft p-3">
+                        <p className="text-sm text-text-secondary">
+                          <span className="font-medium text-warning">Your hypothesis was off track.</span>{" "}
+                          {selectedOption.hypothesisDebrief}
+                        </p>
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
+              </Card>
+
               {/* Solution */}
               <Card className="border-success-border">
                 <h3 className="mb-4 font-display text-xl text-text-primary">
@@ -490,59 +591,7 @@ ${incident.briefing.mission.map((m, i) => `${i + 1}. ${m}`).join("\n")}`;
                 </div>
               </Card>
 
-              {/* Post-Mortem */}
-              <Card>
-                <h3 className="mb-4 font-display text-xl text-text-primary">
-                  Post-Mortem
-                </h3>
-                <div className="rounded-lg border border-border-default bg-surface-muted p-5 font-mono text-sm leading-relaxed">
-                  <div className="space-y-4 text-text-secondary">
-                    <div>
-                      <span className="font-medium text-text-primary">## Incident Summary</span>
-                      <p className="mt-1">{solutionData.postMortem.incidentSummary}</p>
-                    </div>
-
-                    <div>
-                      <span className="font-medium text-text-primary">## Timeline</span>
-                      <ul className="mt-1 space-y-0.5">
-                        {solutionData.postMortem.timeline.map((t, i) => (
-                          <li key={i}>{t.time} — {t.event}</li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div>
-                      <span className="font-medium text-text-primary">## Root Cause</span>
-                      <p className="mt-1">{solutionData.postMortem.rootCause}</p>
-                    </div>
-
-                    <div>
-                      <span className="font-medium text-text-primary">## Impact</span>
-                      <ul className="mt-1 space-y-0.5">
-                        {solutionData.postMortem.impact.map((i, idx) => (
-                          <li key={idx}>{i}</li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div>
-                      <span className="font-medium text-text-primary">## Resolution</span>
-                      <p className="mt-1">{solutionData.postMortem.resolution}</p>
-                    </div>
-
-                    <div>
-                      <span className="font-medium text-text-primary">## Prevention</span>
-                      <ul className="mt-1 space-y-0.5">
-                        {solutionData.postMortem.prevention.map((p, i) => (
-                          <li key={i}>☑ {p}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-                </div>
-              </Card>
-
-              {/* The Pattern */}
+              {/* The Pattern — always expanded */}
               <Card>
                 <h3 className="mb-4 font-display text-xl text-text-primary">
                   The Pattern
@@ -550,7 +599,7 @@ ${incident.briefing.mission.map((m, i) => `${i + 1}. ${m}`).join("\n")}`;
                 <Markdown>{solutionData.postMortem.pattern}</Markdown>
               </Card>
 
-              {/* What You Could Have Noticed */}
+              {/* What You Could Have Noticed — always expanded */}
               <Card>
                 <h3 className="mb-4 font-display text-xl text-text-primary">
                   What You Could Have Noticed Earlier
@@ -567,19 +616,189 @@ ${incident.briefing.mission.map((m, i) => `${i + 1}. ${m}`).join("\n")}`;
                 </ul>
               </Card>
 
-              {/* Why Plausible Fixes Fail */}
+              {/* Transfer Check (FIX 9) */}
+              {solutionData.postMortem.transferCheck && (
+                <Card className="border-primary-accent">
+                  <h3 className="mb-4 font-display text-xl text-text-primary">
+                    Transfer Check
+                  </h3>
+                  <p className="mb-4 text-sm text-text-secondary">
+                    {solutionData.postMortem.transferCheck.question}
+                  </p>
+                  <CodeBlock
+                    code={solutionData.postMortem.transferCheck.code}
+                    language={solutionData.postMortem.transferCheck.language}
+                  />
+                  <div className="mt-4 space-y-2">
+                    {solutionData.postMortem.transferCheck.options.map((option, idx) => {
+                      const isSelected = transferAnswer === idx;
+                      const isCorrect = transferSubmitted && idx === solutionData.postMortem.transferCheck.correctIndex;
+                      const isWrong = transferSubmitted && isSelected && idx !== solutionData.postMortem.transferCheck.correctIndex;
+
+                      return (
+                        <button
+                          key={idx}
+                          onClick={() => !transferSubmitted && setTransferAnswer(idx)}
+                          disabled={transferSubmitted}
+                          className={`w-full rounded-lg border p-3 text-left text-sm transition-all
+                            ${isCorrect ? "border-success bg-success-soft" : ""}
+                            ${isWrong ? "border-danger bg-danger-soft" : ""}
+                            ${isSelected && !transferSubmitted ? "border-primary ring-1 ring-primary" : ""}
+                            ${!isSelected && !transferSubmitted ? "border-border-default hover:border-border-strong" : ""}
+                            ${transferSubmitted && !isCorrect && !isWrong ? "border-border-default opacity-50" : ""}
+                          `}
+                        >
+                          {option}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {!transferSubmitted ? (
+                    <Button
+                      onClick={() => setTransferSubmitted(true)}
+                      disabled={transferAnswer === null}
+                      className="mt-4 w-full"
+                    >
+                      Check answer
+                    </Button>
+                  ) : (
+                    <div className="mt-4 rounded-lg border border-border-default bg-surface-muted p-3">
+                      <p className="text-sm text-text-secondary">
+                        {solutionData.postMortem.transferCheck.explanation}
+                      </p>
+                    </div>
+                  )}
+                </Card>
+              )}
+
+              {/* How This Shows Up in Interviews (FIX 10) */}
+              {solutionData.postMortem.interviewQuestions && solutionData.postMortem.interviewQuestions.length > 0 && (
+                <Card>
+                  <h3 className="mb-4 font-display text-xl text-text-primary">
+                    How This Shows Up in Interviews
+                  </h3>
+                  <ul className="space-y-2">
+                    {solutionData.postMortem.interviewQuestions.map((q, i) => (
+                      <li key={i} className="flex items-start gap-3 text-sm">
+                        <span className="mt-0.5 text-text-tertiary">•</span>
+                        <span className="text-text-secondary italic">"{q}"</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              )}
+
+              {/* How You'd Tell This Story (FIX 10) */}
+              {solutionData.postMortem.tellingTheStory && (
+                <Card>
+                  <h3 className="mb-4 font-display text-xl text-text-primary">
+                    How You'd Tell This Story
+                  </h3>
+                  <div className="rounded-lg border border-border-default bg-surface-muted p-4">
+                    <p className="text-sm leading-relaxed text-text-secondary">
+                      {solutionData.postMortem.tellingTheStory}
+                    </p>
+                  </div>
+                </Card>
+              )}
+
+              {/* Why Plausible Fixes Fail (FIX 8 — user's choice expanded first) */}
               <Card>
                 <h3 className="mb-4 font-display text-xl text-text-primary">
-                  Why the Plausible Fixes Fail
+                  {(() => {
+                    const userChoseCorrect = incident.fixChoice.options.find((o) => o.id === selectedFix)?.correct;
+                    return userChoseCorrect ? "Why Your Fix Works" : "Why the Plausible Fixes Fail";
+                  })()}
                 </h3>
                 <div className="space-y-4">
-                  {solutionData.postMortem.whyPlausibleFixesFail.map((fix, i) => (
-                    <div key={i} className="rounded-lg border border-border-default bg-surface-muted p-4">
-                      <p className="mb-2 font-medium text-text-primary">{fix.option}</p>
-                      <p className="text-sm text-text-secondary">{fix.reason}</p>
-                    </div>
-                  ))}
+                  {(() => {
+                    const userFixLabel = incident.fixChoice.options.find((o) => o.id === selectedFix)?.label;
+                    const userChoseCorrect = incident.fixChoice.options.find((o) => o.id === selectedFix)?.correct;
+
+                    const sortedFixes = [...solutionData.postMortem.whyPlausibleFixesFail].sort((a, b) => {
+                      const aIsUserChoice = a.option.includes(`Option ${userFixLabel}`) || a.option.includes(`(Fix option ${userFixLabel})`);
+                      const bIsUserChoice = b.option.includes(`Option ${userFixLabel}`) || b.option.includes(`(Fix option ${userFixLabel})`);
+                      if (aIsUserChoice && !bIsUserChoice) return -1;
+                      if (!aIsUserChoice && bIsUserChoice) return 1;
+                      return 0;
+                    });
+
+                    return sortedFixes.map((fix, i) => {
+                      const isUserChoice = fix.option.includes(`Option ${userFixLabel}`) || fix.option.includes(`(Fix option ${userFixLabel})`);
+                      return (
+                        <details key={i} open={isUserChoice || i < 1}>
+                          <summary className={`cursor-pointer rounded-lg border p-4 ${isUserChoice ? "border-primary bg-primary-soft" : "border-border-default bg-surface-muted"}`}>
+                            <span className="font-medium text-text-primary">
+                              {isUserChoice && (
+                                <span className={`mr-2 text-xs ${userChoseCorrect ? "text-success" : "text-danger"}`}>
+                                  {userChoseCorrect ? "(Your correct choice)" : "(Your choice)"}
+                                </span>
+                              )}
+                              {fix.option}
+                            </span>
+                          </summary>
+                          <div className="mt-2 rounded-b-lg border border-t-0 border-border-default bg-surface p-4">
+                            <p className="text-sm text-text-secondary">{fix.reason}</p>
+                          </div>
+                        </details>
+                      );
+                    });
+                  })()}
                 </div>
+              </Card>
+
+              {/* Post-Mortem Details — collapsed by default */}
+              <Card>
+                <details>
+                  <summary className="cursor-pointer font-display text-xl text-text-primary">
+                    Post-Mortem Details
+                  </summary>
+                  <div className="mt-4 rounded-lg border border-border-default bg-surface-muted p-5 font-mono text-sm leading-relaxed">
+                    <div className="space-y-4 text-text-secondary">
+                      <div>
+                        <span className="font-medium text-text-primary">## Incident Summary</span>
+                        <p className="mt-1">{solutionData.postMortem.incidentSummary}</p>
+                      </div>
+
+                      <details>
+                        <summary className="cursor-pointer font-medium text-text-primary">## Timeline</summary>
+                        <ul className="mt-1 space-y-0.5">
+                          {solutionData.postMortem.timeline.map((t, i) => (
+                            <li key={i}>{t.time} — {t.event}</li>
+                          ))}
+                        </ul>
+                      </details>
+
+                      <div>
+                        <span className="font-medium text-text-primary">## Root Cause</span>
+                        <p className="mt-1">{solutionData.postMortem.rootCause}</p>
+                      </div>
+
+                      <details>
+                        <summary className="cursor-pointer font-medium text-text-primary">## Impact</summary>
+                        <ul className="mt-1 space-y-0.5">
+                          {solutionData.postMortem.impact.map((item, idx) => (
+                            <li key={idx}>{item}</li>
+                          ))}
+                        </ul>
+                      </details>
+
+                      <details>
+                        <summary className="cursor-pointer font-medium text-text-primary">## Resolution</summary>
+                        <p className="mt-1">{solutionData.postMortem.resolution}</p>
+                      </details>
+
+                      <details>
+                        <summary className="cursor-pointer font-medium text-text-primary">## Prevention</summary>
+                        <ul className="mt-1 space-y-0.5">
+                          {solutionData.postMortem.prevention.map((p, i) => (
+                            <li key={i}>☑ {p}</li>
+                          ))}
+                        </ul>
+                      </details>
+                    </div>
+                  </div>
+                </details>
               </Card>
             </>
           ) : (

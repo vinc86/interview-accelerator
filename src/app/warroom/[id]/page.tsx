@@ -86,6 +86,7 @@ export default async function IncidentPage({
     slug: incident.slug,
     title: incident.title,
     briefing: incident.briefing,
+    hypothesis: incident.hypothesis,
     files: incident.files,
     gitHistory: incident.gitHistory,
     findTheBug: incident.findTheBug,
