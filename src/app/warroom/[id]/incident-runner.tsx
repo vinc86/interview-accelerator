@@ -208,9 +208,9 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
               return (
                 <div
                   key={p}
-                  className={`flex h-8 w-8 items-center justify-center rounded-full font-mono text-xs
+                  className={`flex h-8 w-8 items-center justify-center rounded-full font-mono text-xs font-semibold
                     ${phase === p ? "bg-primary text-on-primary" : ""}
-                    ${currentIndex > i ? "bg-success text-white" : ""}
+                    ${currentIndex > i ? "bg-success-soft text-success ring-1 ring-success/30" : ""}
                     ${currentIndex < i ? "bg-surface-muted text-text-tertiary" : ""}
                   `}
                 >
