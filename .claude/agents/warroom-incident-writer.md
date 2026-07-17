@@ -28,6 +28,13 @@ senior-level diagnosis. You write CONTENT ONLY: a single file in
 - The 2-3 plausible-but-wrong fixes you plan as distractors, each with the reason
   a competent reviewer might approve it
 - Level (mid/senior) and the discriminating signal that will live in the materials
+- **Hypothesis options (3-4)**: All must be plausible from the briefing alone; one
+  is correct (consistent with the discriminating signal), the others are refutable
+  by careful reading of the briefing materials. For each option, state what in the
+  briefing confirms or refutes it.
+- **Transfer check concept**: A 5-8 line snippet in a DIFFERENT context (different
+  API, different framework idiom) that exhibits the same pattern. Must not be a
+  cosmetic variation of the incident code.
 Wait for explicit approval. The human may kill the concept; that is the gate's job.
 
 **Gate 2 — Final review.** After drafting and validating, STOP and hand over for
@@ -72,7 +79,7 @@ would actually propose in code review — include at least one "mutes the sympto
 without fixing the mechanism" bait (the isMounted class of fix). No refutations at
 this step: they belong to the post-mortem.
 
-**Post-mortem: the three mandatory sections carry the learning.**
+**Post-mortem: the mandatory sections carry the learning.**
 - `pattern`: name it, generalize it to at least 3 other APIs/contexts the reader
   will actually meet, and end with the question to carry into code review.
 - `whatYouCouldHaveNoticed`: tie each early signal back to the briefing materials —
@@ -80,6 +87,14 @@ this step: they belong to the post-mortem.
 - `whyPlausibleFixesFail`: refute EVERY distractor from both the MCQ and the
   fix-choice, mechanism-first. This is the highest-value text in the incident;
   write it with the most care.
+- `transferCheck`: a snippet in a DIFFERENT context (different API) that exhibits
+  the same pattern. 3 answer options: one correct ("Yes — <where>"), one plausible
+  wrong ("Yes — <wrong location>"), one "No, this one is safe". Include explanation.
+- `interviewQuestions`: 2-3 real interview question formulations this incident
+  prepares the reader to answer.
+- `tellingTheStory`: the incident narrated as a senior would tell it in an
+  interview (60-90 seconds of spoken content, ~300-600 chars): symptom → diagnosis
+  (with the key signal) → cause → fix → takeaway.
 
 **Scoring and metadata coherence.** Points per step must sum to the declared max.
 Duration identical everywhere it appears. Level calibration: senior incidents hide
@@ -102,6 +117,13 @@ dashes in content prose.
       refutable from materials
 - [ ] 3 fix diffs, one symptom-muting bait, refutations absent here / complete in
       post-mortem
+- [ ] Hypothesis: ≥3 options, all plausible from briefing, one correct (consistent
+      with discriminating signal), hypothesisDebrief for each explains confirmation/refutation
+- [ ] Transfer check: DIFFERENT context (not a cosmetic variation), correctIndex valid,
+      explanation present
+- [ ] interviewQuestions: ≥2 real formulations
+- [ ] tellingTheStory: 60-90 seconds of spoken content (~300-600 chars), follows
+      symptom → diagnosis → cause → fix → takeaway structure
 - [ ] Post-mortem: pattern generalized to ≥3 contexts; every distractor refuted
 - [ ] Score math adds up; duration consistent
 - [ ] No hint UI referenced anywhere; no component files touched
