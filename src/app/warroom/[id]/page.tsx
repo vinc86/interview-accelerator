@@ -28,9 +28,20 @@ const TAG_COLORS: Record<string, { bg: string; text: string }> = {
   tailwind: { bg: "bg-[#06b6d4]/15", text: "text-[#06b6d4]" },
 };
 
+const LEVEL_COLORS: Record<string, { bg: string; text: string }> = {
+  junior: { bg: "bg-success-soft", text: "text-success" },
+  mid: { bg: "bg-info-soft", text: "text-info" },
+  senior: { bg: "bg-warning-soft", text: "text-warning" },
+  staff: { bg: "bg-danger-soft", text: "text-danger" },
+};
+
 function getTagStyle(tag: string) {
   const key = tag.toLowerCase().replace(/[^a-z]/g, "");
   return TAG_COLORS[key] || { bg: "bg-surface-muted", text: "text-text-secondary" };
+}
+
+function getLevelStyle(level: string) {
+  return LEVEL_COLORS[level.toLowerCase()] || { bg: "bg-surface-muted", text: "text-text-secondary" };
 }
 
 export async function generateMetadata({
@@ -132,15 +143,20 @@ export default async function IncidentPage({
       </nav>
 
       <header className="mb-8 border-b border-border-default pb-8">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="flex h-5 w-5 items-center justify-center rounded bg-danger-soft font-mono text-[10px] text-danger">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded bg-danger-soft font-mono text-xs text-danger">
             A
           </span>
-          <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-text-secondary">
-            {incident.level}
-          </span>
-          <span className="text-[10px] text-text-secondary">
-            ~{incident.durationMin}m
+          {(() => {
+            const levelStyle = getLevelStyle(incident.level);
+            return (
+              <span className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${levelStyle.bg} ${levelStyle.text}`}>
+                {incident.level}
+              </span>
+            );
+          })()}
+          <span className="text-xs text-text-secondary">
+            ~{incident.durationMin} min
           </span>
           <span className="text-text-tertiary">·</span>
           {incident.tags.map((tag) => {
@@ -148,17 +164,17 @@ export default async function IncidentPage({
             return (
               <span
                 key={tag}
-                className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${style.bg} ${style.text}`}
+                className={`rounded px-2 py-0.5 text-xs font-medium ${style.bg} ${style.text}`}
               >
                 {tag}
               </span>
             );
           })}
         </div>
-        <h1 className="mt-3 font-display text-2xl text-text-primary">
+        <h1 className="mt-4 font-display text-3xl text-text-primary">
           {incident.title}
         </h1>
-        <p className="mt-1.5 text-sm text-text-secondary">{incident.summary}</p>
+        <p className="mt-2 text-text-secondary">{incident.summary}</p>
       </header>
 
       <IncidentRunner incident={runnerProps} />
