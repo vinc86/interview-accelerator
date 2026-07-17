@@ -177,6 +177,32 @@ function validateWarRoomIncident(
     }
   }
 
+  // Hypothesis (FIX 7)
+  const hypothesis = incident.hypothesis as Record<string, unknown> | undefined;
+  if (!hypothesis || typeof hypothesis !== "object") {
+    errors.push("Missing 'hypothesis'");
+  } else {
+    if (!hypothesis.question || typeof hypothesis.question !== "string") {
+      errors.push("Missing hypothesis.question");
+    }
+    const hypOptions = hypothesis.options as Array<Record<string, unknown>> | undefined;
+    if (!Array.isArray(hypOptions) || hypOptions.length < 3) {
+      errors.push("hypothesis.options must have at least 3 options");
+    } else {
+      hypOptions.forEach((opt, i) => {
+        if (!opt.id || typeof opt.id !== "string") {
+          errors.push(`hypothesis.options[${i}]: missing id`);
+        }
+        if (!opt.text || typeof opt.text !== "string") {
+          errors.push(`hypothesis.options[${i}]: missing text`);
+        }
+        if (!opt.hypothesisDebrief || typeof opt.hypothesisDebrief !== "string") {
+          errors.push(`hypothesis.options[${i}]: missing hypothesisDebrief`);
+        }
+      });
+    }
+  }
+
   // Files
   const files = incident.files as Array<Record<string, unknown>> | undefined;
   if (!Array.isArray(files) || files.length === 0) {
@@ -355,6 +381,49 @@ function validateWarRoomIncident(
           `postMortem.whyPlausibleFixesFail has ${whyPlausibleFixesFail.length} entries but there are ${expectedRefutations} distractors (${wrongMcqCount} MCQ + ${wrongFixCount} fix-choice) — all should be refuted`
         );
       }
+    }
+
+    // Transfer Check (FIX 9)
+    const transferCheck = postMortem.transferCheck as Record<string, unknown> | undefined;
+    if (!transferCheck || typeof transferCheck !== "object") {
+      errors.push("Missing postMortem.transferCheck");
+    } else {
+      if (!transferCheck.code || typeof transferCheck.code !== "string" || (transferCheck.code as string).trim().length === 0) {
+        errors.push("postMortem.transferCheck.code must be a non-empty string");
+      }
+      if (!transferCheck.language || typeof transferCheck.language !== "string") {
+        errors.push("Missing postMortem.transferCheck.language");
+      }
+      if (!transferCheck.question || typeof transferCheck.question !== "string") {
+        errors.push("Missing postMortem.transferCheck.question");
+      }
+      const tcOptions = transferCheck.options as string[] | undefined;
+      if (!Array.isArray(tcOptions) || tcOptions.length < 2) {
+        errors.push("postMortem.transferCheck.options must have at least 2 options");
+      }
+      const tcCorrectIndex = transferCheck.correctIndex as number;
+      if (typeof tcCorrectIndex !== "number") {
+        errors.push("Missing postMortem.transferCheck.correctIndex");
+      } else if (Array.isArray(tcOptions) && (tcCorrectIndex < 0 || tcCorrectIndex >= tcOptions.length)) {
+        errors.push(`postMortem.transferCheck.correctIndex ${tcCorrectIndex} out of range (${tcOptions.length} options)`);
+      }
+      if (!transferCheck.explanation || typeof transferCheck.explanation !== "string") {
+        errors.push("Missing postMortem.transferCheck.explanation");
+      }
+    }
+
+    // Interview Questions (FIX 10)
+    const interviewQuestions = postMortem.interviewQuestions as string[] | undefined;
+    if (!Array.isArray(interviewQuestions) || interviewQuestions.length < 2) {
+      errors.push("postMortem.interviewQuestions must have at least 2 questions");
+    }
+
+    // Telling the Story (FIX 10)
+    const tellingTheStory = postMortem.tellingTheStory as string | undefined;
+    if (!tellingTheStory || typeof tellingTheStory !== "string") {
+      errors.push("Missing postMortem.tellingTheStory");
+    } else if (tellingTheStory.length < 300) {
+      errors.push("postMortem.tellingTheStory must be substantial (>= 300 chars for 60-90s of spoken content)");
     }
   }
 }
