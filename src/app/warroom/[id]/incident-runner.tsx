@@ -78,6 +78,9 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
   const [newlyDiscovered, setNewlyDiscovered] = useState<TechConcept[]>([]);
   const [showDiscoveryToast, setShowDiscoveryToast] = useState(false);
 
+  // Briefing drawer
+  const [showBriefingDrawer, setShowBriefingDrawer] = useState(false);
+
   const currentFile = incident.files.find((f) => f.path === selectedFile);
   const buggyLinesForFile = incident.findTheBug.buggyLines.find(
     (bl) => bl.file === selectedFile
@@ -175,6 +178,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     setSolutionData(null);
     setNewlyDiscovered([]);
     setShowDiscoveryToast(false);
+    setShowBriefingDrawer(false);
   }
 
   // Trigger concept discovery when entering solution phase
@@ -216,9 +220,22 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
             })}
           </div>
         </div>
-        <div className="text-sm">
-          <span className="text-text-tertiary">Score:</span>{" "}
-          <span className="font-mono text-primary-text">{score}</span>
+        <div className="flex items-center gap-4">
+          {phase !== "briefing" && (
+            <button
+              onClick={() => setShowBriefingDrawer(true)}
+              className="flex items-center gap-1.5 rounded-md border border-border-default px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+              </svg>
+              Briefing
+            </button>
+          )}
+          <div className="text-sm">
+            <span className="text-text-tertiary">Score:</span>{" "}
+            <span className="font-mono text-primary-text">{score}</span>
+          </div>
         </div>
       </div>
 
@@ -902,6 +919,104 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
             />
           )}
         </div>
+      )}
+
+      {/* Briefing Drawer */}
+      {showBriefingDrawer && (
+        <>
+          {/* Backdrop */}
+          <div
+            className="fixed inset-0 z-40 bg-black/50 transition-opacity"
+            onClick={() => setShowBriefingDrawer(false)}
+          />
+          {/* Drawer */}
+          <div className="fixed inset-y-0 right-0 z-50 w-full max-w-lg overflow-y-auto bg-surface shadow-xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-default bg-surface px-6 py-4">
+              <h2 className="font-display text-lg text-text-primary">Incident Briefing</h2>
+              <button
+                onClick={() => setShowBriefingDrawer(false)}
+                className="rounded-md p-1.5 text-text-tertiary transition-colors hover:bg-surface-muted hover:text-text-primary"
+              >
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <div className="space-y-6 p-6">
+              {/* Severity */}
+              <div className="flex items-center gap-3">
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium
+                  ${incident.briefing.severity === "critical" ? "bg-danger-soft text-danger" : ""}
+                  ${incident.briefing.severity === "high" ? "bg-warning-soft text-warning" : ""}
+                  ${incident.briefing.severity === "medium" ? "bg-info-soft text-info" : ""}
+                  ${incident.briefing.severity === "low" ? "bg-surface-muted text-text-secondary" : ""}
+                `}>
+                  <span className={`h-2 w-2 rounded-full
+                    ${incident.briefing.severity === "critical" ? "bg-danger" : ""}
+                    ${incident.briefing.severity === "high" ? "bg-warning" : ""}
+                    ${incident.briefing.severity === "medium" ? "bg-info" : ""}
+                    ${incident.briefing.severity === "low" ? "bg-text-tertiary" : ""}
+                  `} />
+                  {incident.briefing.severity.charAt(0).toUpperCase() + incident.briefing.severity.slice(1)}
+                </span>
+                <span className="text-sm text-text-secondary">
+                  {incident.briefing.reportedBy} · {incident.briefing.timeOfFirstReport}
+                </span>
+              </div>
+
+              {/* Summary */}
+              <div>
+                <p className="text-text-primary leading-relaxed">{incident.briefing.summary}</p>
+              </div>
+
+              {/* Customer Reports */}
+              <div>
+                <h3 className="mb-3 text-sm font-medium text-text-secondary uppercase tracking-wide">
+                  Customer Reports
+                </h3>
+                <div className="space-y-2">
+                  {incident.briefing.customerReports.map((report, i) => (
+                    <div key={i} className="rounded-lg border-l-2 border-info bg-info-soft py-2 pl-3 pr-3">
+                      <p className="text-sm italic text-text-primary">{report}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* What We Know */}
+              <div>
+                <h3 className="mb-3 text-sm font-medium text-text-secondary uppercase tracking-wide">
+                  What We Know
+                </h3>
+                <ul className="space-y-2">
+                  {incident.briefing.whatWeKnow.map((fact, i) => (
+                    <li key={i} className="flex items-start gap-3 text-sm">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" />
+                      <span className="text-text-primary">{fact}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Mission */}
+              <div>
+                <h3 className="mb-3 text-sm font-medium text-text-secondary uppercase tracking-wide">
+                  Your Mission
+                </h3>
+                <ul className="space-y-2">
+                  {incident.briefing.mission.map((obj, i) => (
+                    <li key={i} className="flex items-start gap-3 text-sm">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-on-primary">
+                        {i + 1}
+                      </span>
+                      <span className="pt-0.5 text-text-primary">{obj}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );
