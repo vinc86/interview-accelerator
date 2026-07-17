@@ -12,6 +12,27 @@ function isFullIncident(
   return "briefing" in data;
 }
 
+const TAG_COLORS: Record<string, { bg: string; text: string }> = {
+  react: { bg: "bg-[#61dafb]/15", text: "text-[#61dafb]" },
+  typescript: { bg: "bg-[#3178c6]/15", text: "text-[#3178c6]" },
+  javascript: { bg: "bg-[#f7df1e]/15", text: "text-[#f7df1e]" },
+  node: { bg: "bg-[#339933]/15", text: "text-[#68a063]" },
+  nextjs: { bg: "bg-white/10", text: "text-white" },
+  css: { bg: "bg-[#264de4]/15", text: "text-[#264de4]" },
+  html: { bg: "bg-[#e34c26]/15", text: "text-[#e34c26]" },
+  graphql: { bg: "bg-[#e10098]/15", text: "text-[#e10098]" },
+  redux: { bg: "bg-[#764abc]/15", text: "text-[#764abc]" },
+  vue: { bg: "bg-[#42b883]/15", text: "text-[#42b883]" },
+  angular: { bg: "bg-[#dd0031]/15", text: "text-[#dd0031]" },
+  svelte: { bg: "bg-[#ff3e00]/15", text: "text-[#ff3e00]" },
+  tailwind: { bg: "bg-[#06b6d4]/15", text: "text-[#06b6d4]" },
+};
+
+function getTagStyle(tag: string) {
+  const key = tag.toLowerCase().replace(/[^a-z]/g, "");
+  return TAG_COLORS[key] || { bg: "bg-surface-muted", text: "text-text-secondary" };
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -111,27 +132,33 @@ export default async function IncidentPage({
       </nav>
 
       <header className="mb-8 border-b border-border-default pb-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded bg-danger-soft font-mono text-xs text-danger">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="flex h-5 w-5 items-center justify-center rounded bg-danger-soft font-mono text-[10px] text-danger">
             A
           </span>
-          <Badge>{incident.level}</Badge>
-          <span className="text-xs text-text-secondary">
-            ~{incident.durationMin} min
+          <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-text-secondary">
+            {incident.level}
           </span>
-          {incident.tags.map((tag) => (
-            <span
-              key={tag}
-              className="rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-primary"
-            >
-              {tag}
-            </span>
-          ))}
+          <span className="text-[10px] text-text-secondary">
+            ~{incident.durationMin}m
+          </span>
+          <span className="text-text-tertiary">·</span>
+          {incident.tags.map((tag) => {
+            const style = getTagStyle(tag);
+            return (
+              <span
+                key={tag}
+                className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${style.bg} ${style.text}`}
+              >
+                {tag}
+              </span>
+            );
+          })}
         </div>
-        <h1 className="mt-4 font-display text-3xl text-text-primary">
+        <h1 className="mt-3 font-display text-2xl text-text-primary">
           {incident.title}
         </h1>
-        <p className="mt-2 text-text-primary">{incident.summary}</p>
+        <p className="mt-1.5 text-sm text-text-secondary">{incident.summary}</p>
       </header>
 
       <IncidentRunner incident={runnerProps} />
