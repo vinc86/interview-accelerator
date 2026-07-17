@@ -195,9 +195,9 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
   // Build briefing markdown
   const briefingMarkdown = `## Incident Report
 
-**Severity:** ${incident.briefing.severity.charAt(0).toUpperCase() + incident.briefing.severity.slice(1)}
-**Reported by:** ${incident.briefing.reportedBy}
-**Environment:** ${incident.briefing.environment}
+**Severity:** ${incident.briefing.severity.charAt(0).toUpperCase() + incident.briefing.severity.slice(1)}\n
+**Reported by:** ${incident.briefing.reportedBy}\n
+**Environment:** ${incident.briefing.environment}\n
 **Time of first report:** ${incident.briefing.timeOfFirstReport}
 
 ---
@@ -251,7 +251,7 @@ ${incident.briefing.mission.map((m, i) => `${i + 1}. ${m}`).join("\n")}`;
       {/* Briefing Phase */}
       {phase === "briefing" && (
         <div className="grid gap-8 lg:grid-cols-3">
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 text-base">
             <Card>
               <Markdown>{briefingMarkdown}</Markdown>
             </Card>
