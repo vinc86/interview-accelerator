@@ -33,6 +33,32 @@
     ]
   },
 
+  "hypothesis": {
+    "question": "What's your first suspect?",
+    "options": [
+      {
+        "id": "a",
+        "text": "A data structure that grows without bounds (cache, array, log buffer)",
+        "hypothesisDebrief": "The memory profile specifically shows 'growing listener count' — that points to event-handling infrastructure, not a data cache. A growing cache would show in the heap as retained objects, not as listeners."
+      },
+      {
+        "id": "b",
+        "text": "Listeners or subscriptions that accumulate across mounts",
+        "hypothesisDebrief": "Correct. The 'growing listener count' in the memory profile is the discriminating signal. Listeners accumulate when subscriptions are created on mount but not cleaned up on unmount."
+      },
+      {
+        "id": "c",
+        "text": "Large API responses retained in component state",
+        "hypothesisDebrief": "Large responses would show as retained heap objects, not as listeners. The profile explicitly mentions 'growing listener count', which points to subscription-style code, not data retention."
+      },
+      {
+        "id": "d",
+        "text": "A rendering loop re-creating DOM nodes without releasing them",
+        "hypothesisDebrief": "Detached DOM nodes can cause leaks, but the profile also shows 'growing listener count'. A pure rendering loop wouldn't accumulate listeners — it would just churn DOM nodes. The listener growth is the more specific signal."
+      }
+    ]
+  },
+
   "files": [
     {
       "name": "Dashboard.tsx",
@@ -216,6 +242,24 @@
         "option": "Effect re-runs on every render (Root cause option D)",
         "reason": "The effect has an empty deps array `[]`, so it runs exactly once on mount. If it re-ran on every render, we'd see subscription spam in the logs immediately — not a slow leak over hours. The deps array is correct; the problem is the missing cleanup return."
       }
-    ]
+    ],
+    "transferCheck": {
+      "code": "useEffect(() => {\n  const handleResize = () => {\n    setDimensions({\n      width: window.innerWidth,\n      height: window.innerHeight\n    });\n  };\n\n  window.addEventListener('resize', handleResize);\n  handleResize();\n}, []);",
+      "language": "typescript",
+      "question": "Does this code have the same problem?",
+      "options": [
+        "Yes — the resize listener is never removed on unmount",
+        "Yes — the handleResize function is recreated on every render",
+        "No, this one is safe"
+      ],
+      "correctIndex": 0,
+      "explanation": "Same pattern: addEventListener without a corresponding removeEventListener in the cleanup. Each mount adds a listener to window that persists after unmount, leaking the component's closure. The fix is to return () => window.removeEventListener('resize', handleResize) from the effect."
+    },
+    "interviewQuestions": [
+      "What's the most common source of memory leaks in React SPAs?",
+      "Walk me through debugging a production memory issue.",
+      "How do you ensure effects clean up properly when a component unmounts?"
+    ],
+    "tellingTheStory": "We had enterprise customers reporting their analytics dashboard would freeze after a few hours. Chrome's Task Manager showed memory climbing from 150MB to 2GB. The key signal was in the memory profile: growing listener count. That immediately pointed me to subscription-style code. I found a useEffect that called analyticsService.subscribe but never called unsubscribe in the cleanup. Each time the user navigated away and back, a new listener was added to the service's Set, holding a closure over the old component's setState. The listeners accumulated, memory grew, eventually the tab crashed. The fix was one line: return () => analyticsService.unsubscribe(handleUpdate). The broader pattern is symmetric teardown — every subscribe needs an unsubscribe, every addEventListener needs a removeEventListener. During code review, I now ask: who undoes this, and when?"
   }
 }

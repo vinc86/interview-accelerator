@@ -36,6 +36,32 @@
     ]
   },
 
+  "hypothesis": {
+    "question": "What's your first suspect?",
+    "options": [
+      {
+        "id": "a",
+        "text": "The debounce delay is too short, not giving users enough time to finish typing",
+        "hypothesisDebrief": "The debounce delay affects how often requests fire, but the briefing says requests complete out of order. A longer debounce would still allow out-of-order responses if latency varies. The order problem is the discriminating signal."
+      },
+      {
+        "id": "b",
+        "text": "Responses arriving out of order overwrite current results with stale data",
+        "hypothesisDebrief": "Correct. The briefing explicitly states 'requests completing out of order relative to when they were initiated'. When a slow response arrives after a fast one, the stale data overwrites the current results."
+      },
+      {
+        "id": "c",
+        "text": "The backend caching layer is returning inconsistent or corrupted data",
+        "hypothesisDebrief": "The caching layer explains why some requests are slower (cache miss → slow replica), but the briefing says requests complete out of order, not that data is wrong. The cache causes variable latency; the client must handle that."
+      },
+      {
+        "id": "d",
+        "text": "A state update race between the loading state and the results state",
+        "hypothesisDebrief": "The symptom is stale results appearing, not a flash of loading UI. The briefing says results 'flicker' between correct and incorrect, not between loading and results. The state updates are sequenced correctly within each response."
+      }
+    ]
+  },
+
   "files": [
     {
       "name": "SearchResults.tsx",
@@ -221,6 +247,24 @@
         "option": "Loading state causes flash (Root cause option D)",
         "reason": "The loading state is handled correctly. The symptom is not a flash of empty content but a replacement of correct results with stale ones, which happens in the then() callback, not during the loading phase."
       }
-    ]
+    ],
+    "transferCheck": {
+      "code": "useEffect(() => {\n  setIsLoading(true);\n  \n  fetchComments(postId)\n    .then((data) => {\n      setComments(data);\n      setIsLoading(false);\n    })\n    .catch((err) => {\n      setError(err.message);\n      setIsLoading(false);\n    });\n}, [postId]);",
+      "language": "typescript",
+      "question": "Does this code have the same problem?",
+      "options": [
+        "Yes — if postId changes rapidly, stale responses can overwrite current data",
+        "Yes — the error state is not cleared before the new fetch",
+        "No, this one is safe"
+      ],
+      "correctIndex": 0,
+      "explanation": "Same pattern: no cleanup to cancel in-flight requests when postId changes. If the user navigates between posts quickly, responses for earlier posts can arrive after responses for the current post and overwrite the correct data. The fix is to use AbortController and abort the previous request in the cleanup function."
+    },
+    "interviewQuestions": [
+      "How do you handle race conditions in React data fetching?",
+      "What happens if a useEffect re-runs while an async operation is still pending?",
+      "Walk me through implementing a search with typeahead that handles rapid input correctly."
+    ],
+    "tellingTheStory": "Users reported that search results would flicker — showing correct results briefly, then switching to results for an earlier query. The key signal was in the backend logs: requests completing out of order. The caching layer meant some queries hit cache and returned in 50ms, while cache misses routed to a slower replica at 200ms. So if a user typed 'rea' then 'react', the request for 'react' might return first from cache, then the slower 'rea' request would return and overwrite it. The effect had no cleanup, so nothing cancelled the stale request. The fix was AbortController: create one at the start of the effect, pass its signal to fetch, and abort in the cleanup. Now when the query changes, the previous request is cancelled and its response is ignored. The pattern is: any effect that fires async calls that depend on props or state needs to handle what happens when those values change mid-flight."
   }
 }
