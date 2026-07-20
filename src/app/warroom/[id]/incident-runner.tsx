@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
-import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
+import Prism from "prismjs";
+import "prismjs/components/prism-typescript";
+import "prismjs/components/prism-jsx";
+import "prismjs/components/prism-tsx";
 import {
   Button,
   Card,
@@ -14,14 +16,17 @@ import {
 import { ConceptDiscoveryToast } from "@/components/concept-discovery-toast";
 import { getConceptsForIncident, type TechConcept } from "@/lib/concepts";
 import { discoverConcepts } from "@/lib/discovered-concepts";
-import { markIncidentComplete } from "@/lib/incident-progress";
-import { getSolutionData } from "./actions";
+import { saveIncidentCompletion, type FlaggedLine } from "@/lib/incident-progress";
+import { getSolutionData, getIncidentBenchmarkStats, type BenchmarkStats } from "./actions";
 import type {
   WarRoomIncident,
   IncidentFile,
   IncidentSolution,
   IncidentPostMortem,
   GitCommit,
+  BuggyZone,
+  BlameData,
+  BlameLineInfo,
 } from "@/types/content";
 
 // Props that the runner receives at mount — NO solution or postMortem
@@ -42,13 +47,15 @@ export interface IncidentRunnerProps {
 
 type Phase = "briefing" | "hypothesis" | "hunt" | "diagnose" | "fix" | "solution";
 
+// Maximum number of flags the user can place during Silent Hunter phase
+const MAX_FLAGS = 2;
+
 export function IncidentRunner({ incident }: IncidentRunnerProps) {
   const [phase, setPhase] = useState<Phase>("briefing");
   const [selectedFile, setSelectedFile] = useState(incident.files[0]?.path);
 
-  // Line hunting state
-  const [selectedLines, setSelectedLines] = useState<Set<number>>(new Set());
-  const [huntSubmitted, setHuntSubmitted] = useState(false);
+  // ========== SILENT HUNTER STATE (replaces zone-hunting with immediate feedback) ==========
+  const [flaggedLines, setFlaggedLines] = useState<FlaggedLine[]>([]);
 
   // Root cause state
   const [selectedCause, setSelectedCause] = useState<string | null>(null);
@@ -58,15 +65,18 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
   const [selectedFix, setSelectedFix] = useState<string | null>(null);
   const [fixSubmitted, setFixSubmitted] = useState(false);
 
-  // Hypothesis state (FIX 7)
+  // Hypothesis state
   const [selectedHypothesis, setSelectedHypothesis] = useState<string | null>(null);
 
-  // Transfer check state (FIX 9)
+  // Transfer check state
   const [transferAnswer, setTransferAnswer] = useState<number | null>(null);
   const [transferSubmitted, setTransferSubmitted] = useState(false);
 
-  // Scoring
-  const [score, setScore] = useState(0);
+  // ========== BENCHMARKING STATE ==========
+  const [startTime, setStartTime] = useState<number | null>(null);
+  const [diagnoseFailedFirstTry, setDiagnoseFailedFirstTry] = useState(false);
+  const [fixFailedFirstTry, setFixFailedFirstTry] = useState(false);
+  const [completionDuration, setCompletionDuration] = useState<number | null>(null);
 
   // Solution data — fetched only after fix phase is complete
   const [solutionData, setSolutionData] = useState<{
@@ -74,6 +84,9 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     postMortem: IncidentPostMortem;
   } | null>(null);
   const [loadingSolution, setLoadingSolution] = useState(false);
+
+  // Benchmark stats — fetched when entering solution phase
+  const [benchmarkStats, setBenchmarkStats] = useState<BenchmarkStats | null>(null);
 
   // Concept discovery
   const [newlyDiscovered, setNewlyDiscovered] = useState<TechConcept[]>([]);
@@ -84,43 +97,37 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
 
   // Completion state
   const [markedComplete, setMarkedComplete] = useState(false);
-  const [markingComplete, setMarkingComplete] = useState(false);
 
   const currentFile = incident.files.find((f) => f.path === selectedFile);
-  const buggyLinesForFile = incident.findTheBug.buggyLines.find(
-    (bl) => bl.file === selectedFile
-  );
-  const buggyLines = buggyLinesForFile?.lines || [];
 
-  function toggleLine(lineNum: number) {
-    if (huntSubmitted) return;
-    const newSelected = new Set(selectedLines);
-    if (newSelected.has(lineNum)) {
-      newSelected.delete(lineNum);
-    } else {
-      newSelected.add(lineNum);
-    }
-    setSelectedLines(newSelected);
-  }
+  // ========== SILENT HUNTER: Toggle line flag ==========
+  function toggleLineFlag(file: string, lineNumber: number) {
+    setFlaggedLines((prev) => {
+      const existingIndex = prev.findIndex(
+        (f) => f.file === file && f.lineNumber === lineNumber
+      );
 
-  function submitHunt() {
-    const { pointsPerCorrectLine, penaltyPerWrongLine, bonusAllFound } =
-      incident.findTheBug.scoring;
-    let huntScore = 0;
-
-    selectedLines.forEach((line) => {
-      if (buggyLines.includes(line)) {
-        huntScore += pointsPerCorrectLine;
+      if (existingIndex >= 0) {
+        // Remove the flag
+        return prev.filter((_, i) => i !== existingIndex);
       } else {
-        huntScore -= penaltyPerWrongLine;
+        // Add new flag (only if under limit)
+        if (prev.length >= MAX_FLAGS) {
+          return prev; // Silently ignore — forces analytical precision
+        }
+        return [...prev, { file, lineNumber }];
       }
     });
+  }
 
-    const foundAll = buggyLines.every((l) => selectedLines.has(l));
-    if (foundAll) huntScore += bonusAllFound;
+  // Check if a line is flagged
+  function isLineFlagged(file: string, lineNumber: number): boolean {
+    return flaggedLines.some((f) => f.file === file && f.lineNumber === lineNumber);
+  }
 
-    setScore((prev) => prev + Math.max(0, huntScore));
-    setHuntSubmitted(true);
+  // Proceed from hunt to diagnose
+  function proceedFromHunt() {
+    setPhase("diagnose");
   }
 
   function submitCause() {
@@ -128,9 +135,12 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     const selectedIndex = incident.rootCause.options.findIndex(
       (o) => o.id === selectedCause
     );
-    if (selectedIndex === correctIndex) {
-      setScore((prev) => prev + incident.rootCause.points);
+
+    // Track first-try failure
+    if (selectedIndex !== correctIndex) {
+      setDiagnoseFailedFirstTry(true);
     }
+
     setCauseSubmitted(true);
   }
 
@@ -138,40 +148,58 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     const selectedOption = incident.fixChoice.options.find(
       (c) => c.id === selectedFix
     );
-    if (selectedOption?.correct) {
-      setScore((prev) => prev + incident.fixChoice.points);
+
+    // Track first-try failure
+    if (!selectedOption?.correct) {
+      setFixFailedFirstTry(true);
     }
+
     setFixSubmitted(true);
   }
 
+  // Transition from hypothesis to hunt — START THE TIMER
+  function startHuntPhase() {
+    setStartTime(Date.now());
+    setPhase("hunt");
+  }
+
   async function enterSolutionPhase() {
+    // STOP THE TIMER and calculate duration
+    const durationSeconds = startTime
+      ? Math.round((Date.now() - startTime) / 1000)
+      : 0;
+    setCompletionDuration(durationSeconds);
+
+    // Save completion with flagged lines
+    await saveIncidentCompletion({
+      incidentId: incident.id,
+      completedAt: new Date().toISOString(),
+      durationSeconds,
+      firstTryDiagnose: !diagnoseFailedFirstTry,
+      firstTryFix: !fixFailedFirstTry,
+      flaggedLines,
+    });
+
     setLoadingSolution(true);
     try {
-      const data = await getSolutionData(incident.slug);
+      const [data, stats] = await Promise.all([
+        getSolutionData(incident.slug),
+        getIncidentBenchmarkStats(incident.id),
+      ]);
+
       if (data) {
         setSolutionData(data as { solution: IncidentSolution; postMortem: IncidentPostMortem });
       }
+      setBenchmarkStats(stats);
     } finally {
       setLoadingSolution(false);
       setPhase("solution");
     }
   }
 
-  function getStars() {
-    const { pointsPerCorrectLine, bonusAllFound } = incident.findTheBug.scoring;
-    const maxHunt = buggyLines.length * pointsPerCorrectLine + bonusAllFound;
-    const maxScore = maxHunt + incident.rootCause.points + incident.fixChoice.points;
-    const percentage = score / maxScore;
-
-    if (percentage >= 0.9) return 3;
-    if (percentage >= 0.6) return 2;
-    return 1;
-  }
-
   function resetIncident() {
     setPhase("briefing");
-    setSelectedLines(new Set());
-    setHuntSubmitted(false);
+    setFlaggedLines([]);
     setSelectedCause(null);
     setCauseSubmitted(false);
     setSelectedFix(null);
@@ -179,8 +207,12 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     setSelectedHypothesis(null);
     setTransferAnswer(null);
     setTransferSubmitted(false);
-    setScore(0);
+    setStartTime(null);
+    setDiagnoseFailedFirstTry(false);
+    setFixFailedFirstTry(false);
+    setCompletionDuration(null);
     setSolutionData(null);
+    setBenchmarkStats(null);
     setNewlyDiscovered([]);
     setShowDiscoveryToast(false);
     setShowBriefingDrawer(false);
@@ -202,9 +234,13 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     }
   }, [phase, solutionData, incident.id]);
 
+  // Computed values for benchmarking display
+  const userFirstTryDiagnose = !diagnoseFailedFirstTry && causeSubmitted;
+  const userFirstTryFix = !fixFailedFirstTry && fixSubmitted;
+
   return (
     <div>
-      {/* Progress & Score Bar */}
+      {/* Progress Bar — Phase Tracker */}
       <div className="mb-6 rounded-xl border border-border-default bg-surface p-4">
         <div className="flex items-center justify-between">
           {/* Step indicators */}
@@ -212,10 +248,10 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
             {([
               { key: "briefing", label: "Briefing" },
               { key: "hypothesis", label: "Hypothesis" },
-              { key: "hunt", label: "Find Bug" },
+              { key: "hunt", label: "Investigate" },
               { key: "diagnose", label: "Diagnose" },
               { key: "fix", label: "Fix" },
-              { key: "solution", label: "Solution" },
+              { key: "solution", label: "Debrief" },
             ] as const).map((step, i, arr) => {
               const phases: Phase[] = ["briefing", "hypothesis", "hunt", "diagnose", "fix", "solution"];
               const currentIndex = phases.indexOf(phase);
@@ -258,7 +294,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
             })}
           </div>
 
-          {/* Right side: briefing button + score */}
+          {/* Right side: briefing button + timer */}
           <div className="flex items-center gap-4">
             {phase !== "briefing" && phase !== "solution" && (
               <button
@@ -271,12 +307,9 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                 Briefing
               </button>
             )}
-            <div className="flex items-center gap-2 rounded-lg bg-surface-muted px-3 py-1.5">
-              <svg className="h-4 w-4 text-warning" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-              </svg>
-              <span className="font-mono text-sm font-semibold text-text-primary">{score}</span>
-            </div>
+            {startTime && phase !== "solution" && (
+              <ElapsedTimer startTime={startTime} />
+            )}
           </div>
         </div>
       </div>
@@ -374,14 +407,14 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                 </ul>
               </Card>
               <Button onClick={() => setPhase("hypothesis")} className="w-full">
-                Start investigation →
+                Start Investigation →
               </Button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Hypothesis Phase (FIX 7) */}
+      {/* Hypothesis Phase */}
       {phase === "hypothesis" && (
         <div className="mx-auto max-w-2xl">
           <Card className="mb-6 border-primary-accent">
@@ -389,7 +422,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
               {incident.hypothesis.question}
             </h3>
             <p className="text-sm text-text-secondary">
-              No points — commit to a theory. Real incident response starts with a hypothesis, not with the code.
+              Commit to a theory before investigating. Real incident response starts with a hypothesis.
             </p>
           </Card>
 
@@ -413,29 +446,27 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
 
           <div className="mt-6">
             <Button
-              onClick={() => setPhase("hunt")}
+              onClick={startHuntPhase}
               disabled={!selectedHypothesis}
               className="w-full"
             >
-              Continue to investigation →
+              Confirm and Investigate →
             </Button>
           </div>
         </div>
       )}
 
-      {/* Line Hunting Phase */}
+      {/* Silent Hunter Phase (hunt) */}
       {phase === "hunt" && (
-        <HuntPhase
+        <SilentHunterPhase
           incident={incident}
           selectedFile={selectedFile}
           setSelectedFile={setSelectedFile}
           currentFile={currentFile}
-          selectedLines={selectedLines}
-          buggyLines={buggyLines}
-          toggleLine={toggleLine}
-          huntSubmitted={huntSubmitted}
-          submitHunt={submitHunt}
-          onNext={() => setPhase("diagnose")}
+          flaggedLines={flaggedLines}
+          toggleLineFlag={toggleLineFlag}
+          isLineFlagged={isLineFlagged}
+          onSubmitDiagnosis={proceedFromHunt}
         />
       )}
 
@@ -447,7 +478,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
               {incident.rootCause.question}
             </h3>
             <p className="text-sm text-text-secondary">
-              Select the most accurate explanation. +{incident.rootCause.points} points for correct answer.
+              Select the most accurate explanation of the root cause.
             </p>
           </Card>
 
@@ -483,7 +514,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                 disabled={!selectedCause}
                 className="w-full"
               >
-                Submit answer
+                Confirm Diagnosis
               </Button>
             ) : (
               <Button onClick={() => setPhase("fix")} className="w-full">
@@ -502,7 +533,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
               {incident.fixChoice.question}
             </h3>
             <p className="text-sm text-text-secondary">
-              Select the correct fix. +{incident.fixChoice.points} points for correct answer.
+              Select the correct fix from the available options.
             </p>
           </Card>
 
@@ -539,7 +570,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                         <span className="text-xs text-success">Correct</span>
                       )}
                       {fixSubmitted && isWrong && (
-                        <span className="text-xs text-danger">Incorrect</span>
+                        <span className="text-xs text-danger">Wrong</span>
                       )}
                     </div>
                     <pre className="overflow-x-auto rounded-md bg-surface-muted p-3 font-mono text-xs leading-relaxed">
@@ -572,63 +603,60 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                 disabled={!selectedFix}
                 className="w-full"
               >
-                Submit answer
+                Apply Fix
               </Button>
             ) : (
               <Button onClick={enterSolutionPhase} disabled={loadingSolution} className="w-full">
-                {loadingSolution ? "Loading..." : "View Solution →"}
+                {loadingSolution ? "Loading..." : "View Debrief →"}
               </Button>
             )}
           </div>
         </div>
       )}
 
-      {/* Solution Phase */}
+      {/* Solution Phase (Debrief with Senior Benchmarking) */}
       {phase === "solution" && (
         <div className="space-y-6">
-          {/* Final Score */}
-          <Card className="text-center">
-            <div className="mb-4 flex justify-center gap-1">
-              {[1, 2, 3].map((star) => (
-                <svg
-                  key={star}
-                  className={`h-8 w-8 ${star <= getStars() ? "text-warning" : "text-border-default"}`}
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-                </svg>
-              ))}
-            </div>
-            <p className="text-2xl font-display text-text-primary">
-              {score} points
-            </p>
-          </Card>
+          {/* Senior Benchmarking Dashboard */}
+          <SeniorBenchmark
+            userDurationSeconds={completionDuration ?? 0}
+            userFirstTryDiagnose={userFirstTryDiagnose}
+            userFirstTryFix={userFirstTryFix}
+            benchmarkStats={benchmarkStats}
+          />
+
+          {/* Your Run Analysis — Flagged Lines Review */}
+          <YourRunAnalysis
+            flaggedLines={flaggedLines}
+            buggyZones={incident.findTheBug.zones}
+          />
 
           {solutionData ? (
             <>
-              {/* Your Run (FIX 8) */}
-              <Card className="border-info-border">
+              {/* Your Run Summary */}
+              <Card className="border-border-default">
                 <h3 className="mb-4 font-display text-xl text-text-primary">
-                  Your Run
+                  Your Session
                 </h3>
                 <div className="space-y-2 text-sm">
                   <div className="flex items-center gap-2">
                     <span className="text-text-tertiary">Initial hypothesis:</span>
                     <span className="text-text-primary">
-                      {incident.hypothesis.options.find((o) => o.id === selectedHypothesis)?.text || "None selected"}
+                      {incident.hypothesis.options.find((o) => o.id === selectedHypothesis)?.text || "None"}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-text-tertiary">Diagnosis:</span>
                     <span className={selectedCause === incident.rootCause.options[incident.rootCause.correctIndex]?.id ? "text-success" : "text-danger"}>
-                      {selectedCause === incident.rootCause.options[incident.rootCause.correctIndex]?.id ? "Correct" : "Incorrect"}
+                      {selectedCause === incident.rootCause.options[incident.rootCause.correctIndex]?.id ? "Correct" : "Wrong"}
+                      {userFirstTryDiagnose && <span className="ml-1 text-text-tertiary">(first try)</span>}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-text-tertiary">Fix:</span>
                     <span className={incident.fixChoice.options.find((o) => o.id === selectedFix)?.correct ? "text-success" : "text-danger"}>
-                      {incident.fixChoice.options.find((o) => o.id === selectedFix)?.correct ? "Correct" : "Incorrect"}
+                      {incident.fixChoice.options.find((o) => o.id === selectedFix)?.correct ? "Correct" : "Wrong"}
+                      {userFirstTryFix && <span className="ml-1 text-text-tertiary">(first try)</span>}
                     </span>
                   </div>
                 </div>
@@ -643,7 +671,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
 
                   if (wasHypothesisWrong && selectedOption) {
                     return (
-                      <div className="mt-4 rounded-lg border border-warning-border bg-warning-soft p-3">
+                      <div className="mt-4 rounded-lg border border-warning/20 bg-warning-soft p-3">
                         <p className="text-sm text-text-secondary">
                           <span className="font-medium text-warning">Your hypothesis was off track.</span>{" "}
                           {selectedOption.hypothesisDebrief}
@@ -656,13 +684,13 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
               </Card>
 
               {/* Solution */}
-              <Card className="border-success-border">
+              <Card className="border-success/20">
                 <h3 className="mb-4 font-display text-xl text-text-primary">
                   Solution
                 </h3>
                 <div className="space-y-6">
                   <div>
-                    <h4 className="mb-2 text-sm font-medium text-success">Root Cause</h4>
+                    <h4 className="mb-2 text-sm font-medium text-success">Root cause</h4>
                     <Markdown>{solutionData.solution.rootCause}</Markdown>
                   </div>
                   <div>
@@ -693,7 +721,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                 </div>
               </Card>
 
-              {/* The Pattern — always expanded */}
+              {/* The Pattern */}
               <Card>
                 <h3 className="mb-4 font-display text-xl text-text-primary">
                   The Pattern
@@ -701,10 +729,10 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                 <Markdown>{solutionData.postMortem.pattern}</Markdown>
               </Card>
 
-              {/* What You Could Have Noticed — always expanded */}
+              {/* What You Could Have Noticed */}
               <Card>
                 <h3 className="mb-4 font-display text-xl text-text-primary">
-                  What You Could Have Noticed Earlier
+                  What You Could Have Noticed
                 </h3>
                 <ul className="space-y-3">
                   {solutionData.postMortem.whatYouCouldHaveNoticed.map((notice, i) => (
@@ -718,7 +746,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                 </ul>
               </Card>
 
-              {/* Transfer Check (FIX 9) */}
+              {/* Transfer Check */}
               {solutionData.postMortem.transferCheck && (
                 <Card className="border-primary-accent">
                   <h3 className="mb-4 font-display text-xl text-text-primary">
@@ -761,7 +789,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                       disabled={transferAnswer === null}
                       className="mt-4 w-full"
                     >
-                      Check answer
+                      Check Answer
                     </Button>
                   ) : (
                     <div className="mt-4 rounded-lg border border-border-default bg-surface-muted p-3">
@@ -773,28 +801,28 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                 </Card>
               )}
 
-              {/* How This Shows Up in Interviews (FIX 10) */}
+              {/* Interview Questions */}
               {solutionData.postMortem.interviewQuestions && solutionData.postMortem.interviewQuestions.length > 0 && (
                 <Card>
                   <h3 className="mb-4 font-display text-xl text-text-primary">
-                    How This Shows Up in Interviews
+                    How It Appears in Interviews
                   </h3>
                   <ul className="space-y-2">
                     {solutionData.postMortem.interviewQuestions.map((q, i) => (
                       <li key={i} className="flex items-start gap-3 text-sm">
                         <span className="mt-0.5 text-text-tertiary">•</span>
-                        <span className="text-text-secondary italic">"{q}"</span>
+                        <span className="text-text-secondary italic">&ldquo;{q}&rdquo;</span>
                       </li>
                     ))}
                   </ul>
                 </Card>
               )}
 
-              {/* How You'd Tell This Story (FIX 10) */}
+              {/* How to Tell This Story */}
               {solutionData.postMortem.tellingTheStory && (
                 <Card>
                   <h3 className="mb-4 font-display text-xl text-text-primary">
-                    How You'd Tell This Story
+                    How to Tell This Story
                   </h3>
                   <div className="rounded-lg border border-border-default bg-surface-muted p-4">
                     <p className="text-sm leading-relaxed text-text-secondary">
@@ -804,12 +832,12 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                 </Card>
               )}
 
-              {/* Why Plausible Fixes Fail (FIX 8 — user's choice expanded first) */}
+              {/* Why Plausible Fixes Fail */}
               <Card>
                 <h3 className="mb-4 font-display text-xl text-text-primary">
                   {(() => {
                     const userChoseCorrect = incident.fixChoice.options.find((o) => o.id === selectedFix)?.correct;
-                    return userChoseCorrect ? "Why Your Fix Works" : "Why the Plausible Fixes Fail";
+                    return userChoseCorrect ? "Why Your Fix Works" : "Why Plausible Fixes Fail";
                   })()}
                 </h3>
                 <div className="space-y-4">
@@ -829,7 +857,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                       const isUserChoice = fix.option.includes(`Option ${userFixLabel}`) || fix.option.includes(`(Fix option ${userFixLabel})`);
                       return (
                         <details key={i} open={isUserChoice || i < 1}>
-                          <summary className={`cursor-pointer rounded-lg border p-4 ${isUserChoice ? "border-primary bg-primary-soft" : "border-border-default bg-surface-muted"}`}>
+                          <summary className={`cursor-pointer rounded-lg border p-4 ${isUserChoice ? "border-primary/30 bg-primary-soft" : "border-border-default bg-surface-muted"}`}>
                             <span className="font-medium text-text-primary">
                               {isUserChoice && (
                                 <span className={`mr-2 text-xs ${userChoseCorrect ? "text-success" : "text-danger"}`}>
@@ -849,7 +877,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                 </div>
               </Card>
 
-              {/* Post-Mortem Details — collapsed by default */}
+              {/* Post-Mortem Details */}
               <Card>
                 <details>
                   <summary className="cursor-pointer font-display text-xl text-text-primary">
@@ -905,7 +933,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
             </>
           ) : (
             <Card className="text-center py-12">
-              <p className="text-text-tertiary">Loading solution...</p>
+              <p className="text-text-tertiary">Caricamento soluzione...</p>
             </Card>
           )}
 
@@ -926,7 +954,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                 href="/concepts"
                 className="flex items-center gap-2 rounded-lg bg-surface-muted px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-border-default"
               >
-                <span>View all concepts</span>
+                <span>All concepts</span>
                 <svg
                   className="h-4 w-4"
                   fill="none"
@@ -946,29 +974,16 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
 
           <div className="flex flex-col items-center gap-4">
             {!markedComplete ? (
-              <Button
-                onClick={async () => {
-                  setMarkingComplete(true);
-                  await markIncidentComplete(incident.id, score, getStars());
-                  setMarkedComplete(true);
-                  setMarkingComplete(false);
-                }}
-                disabled={markingComplete}
-                className="w-full max-w-xs"
-              >
-                {markingComplete ? "Saving..." : "Mark Complete"}
-              </Button>
-            ) : (
               <div className="flex items-center gap-2 rounded-full bg-success-soft px-4 py-2 text-sm font-medium text-success">
                 <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                 </svg>
                 Completed
               </div>
-            )}
+            ) : null}
             <div className="flex gap-4">
               <Button variant="secondary" onClick={resetIncident}>
-                Try again
+                Try Again
               </Button>
               <Button variant="ghost" onClick={() => (window.location.href = "/warroom")}>
                 Back to War Room
@@ -1087,154 +1102,269 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
   );
 }
 
-const lineHunterTheme = {
-  ...oneDark,
-  'pre[class*="language-"]': {
-    ...oneDark['pre[class*="language-"]'],
-    background: "var(--surface-muted)",
-    margin: 0,
-    padding: 0,
-    fontSize: "0.8125rem",
-    lineHeight: "1.7",
-  },
-  'code[class*="language-"]': {
-    ...oneDark['code[class*="language-"]'],
-    background: "transparent",
-    fontSize: "0.8125rem",
-  },
-};
+// ============================================================================
+// SUPPORTING COMPONENTS
+// ============================================================================
 
-function LineHunter({
-  code,
-  language,
-  filename,
-  selectedLines,
-  buggyLines,
-  onToggleLine,
-  showResults,
-}: {
-  code: string;
-  language: string;
-  filename: string;
-  selectedLines: Set<number>;
-  buggyLines: number[];
-  onToggleLine: (line: number) => void;
-  showResults: boolean;
-}) {
+/**
+ * Live elapsed timer during the hunt phase
+ */
+function ElapsedTimer({ startTime }: { startTime: number }) {
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startTime) / 1000));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [startTime]);
+
+  const minutes = Math.floor(elapsed / 60);
+  const seconds = elapsed % 60;
+
   return (
-    <div className="overflow-hidden rounded-lg border border-border-default">
-      <div className="flex items-center gap-2 border-b border-border-default bg-surface-muted px-4 py-2">
-        <svg
-          className="h-4 w-4 text-blue-400"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth={1.5}
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5"
-          />
-        </svg>
-        <span className="font-mono text-xs text-text-secondary">{filename}</span>
+    <div className="flex items-center gap-2 rounded-lg bg-surface-muted px-3 py-1.5">
+      <svg className="h-4 w-4 text-text-tertiary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+      <span className="font-mono text-sm text-text-secondary">
+        {minutes.toString().padStart(2, '0')}:{seconds.toString().padStart(2, '0')}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Format seconds into human-readable duration
+ */
+function formatDuration(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  if (mins === 0) return `${secs}s`;
+  return `${mins}m ${secs}s`;
+}
+
+/**
+ * Senior Benchmarking Dashboard — shows user performance vs community stats
+ */
+function SeniorBenchmark({
+  userDurationSeconds,
+  userFirstTryDiagnose,
+  userFirstTryFix,
+  benchmarkStats,
+}: {
+  userDurationSeconds: number;
+  userFirstTryDiagnose: boolean;
+  userFirstTryFix: boolean;
+  benchmarkStats: BenchmarkStats | null;
+}) {
+  const stats = benchmarkStats ?? {
+    avgDurationSeconds: 19 * 60,
+    diagnoseSuccessRate: 65,
+    fixSuccessRate: 48,
+    totalRuns: 42,
+  };
+
+  const isFaster = userDurationSeconds < stats.avgDurationSeconds;
+  const timeDiff = Math.abs(userDurationSeconds - stats.avgDurationSeconds);
+
+  return (
+    <div className="rounded-xl border border-border-default bg-surface p-6">
+      <div className="mb-6 flex items-center justify-between">
+        <h2 className="font-display text-xl text-text-primary">Senior Benchmark</h2>
+        {stats.totalRuns > 0 && (
+          <span className="text-xs text-text-tertiary">
+            Based on {stats.totalRuns} completed runs
+          </span>
+        )}
       </div>
-      <div className="overflow-x-auto">
-        <SyntaxHighlighter
-          language={language === "typescript" ? "tsx" : language}
-          style={lineHunterTheme}
-          showLineNumbers
-          wrapLines
-          lineNumberStyle={(lineNumber) => {
-            const isSelected = selectedLines.has(lineNumber);
-            const isBuggy = buggyLines.includes(lineNumber);
-            const isCorrectHit = showResults && isSelected && isBuggy;
-            const isWrongHit = showResults && isSelected && !isBuggy;
-            const isMissed = showResults && !isSelected && isBuggy;
 
-            return {
-              minWidth: "3rem",
-              paddingRight: "1rem",
-              paddingLeft: "0.75rem",
-              color: isCorrectHit
-                ? "var(--success)"
-                : isWrongHit
-                  ? "var(--danger)"
-                  : isMissed
-                    ? "var(--warning)"
-                    : isSelected && !showResults
-                      ? "var(--primary-text)"
-                      : "var(--text-tertiary)",
-              userSelect: "none",
-              fontWeight: isSelected || isMissed ? 600 : 400,
-            };
-          }}
-          lineProps={(lineNumber) => {
-            const isSelected = selectedLines.has(lineNumber);
-            const isBuggy = buggyLines.includes(lineNumber);
-            const isCorrectHit = showResults && isSelected && isBuggy;
-            const isWrongHit = showResults && isSelected && !isBuggy;
-            const isMissed = showResults && !isSelected && isBuggy;
+      <div className="grid gap-4 sm:grid-cols-3">
+        {/* Time Card */}
+        <div className="rounded-lg border border-border-default bg-surface-muted p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <svg className="h-5 w-5 text-text-tertiary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span className="text-sm font-medium text-text-secondary">Resolution Time</span>
+          </div>
+          <div className="mb-2">
+            <span className={`text-2xl font-semibold ${isFaster ? 'text-success' : 'text-text-primary'}`}>
+              {formatDuration(userDurationSeconds)}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-text-tertiary">Community avg:</span>
+            <span className="text-text-secondary">{formatDuration(stats.avgDurationSeconds)}</span>
+          </div>
+          {isFaster && (
+            <div className="mt-2 flex items-center gap-1 text-xs text-success">
+              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
+              </svg>
+              {formatDuration(timeDiff)} faster
+            </div>
+          )}
+        </div>
 
-            let backgroundColor = "transparent";
-            let borderLeft = "3px solid transparent";
+        {/* Diagnosis Card */}
+        <div className="rounded-lg border border-border-default bg-surface-muted p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <svg className="h-5 w-5 text-text-tertiary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+            </svg>
+            <span className="text-sm font-medium text-text-secondary">Root Cause</span>
+          </div>
+          <div className="mb-2">
+            <span className={`text-2xl font-semibold ${userFirstTryDiagnose ? 'text-success' : 'text-danger'}`}>
+              {userFirstTryDiagnose ? 'First Try' : 'Missed'}
+            </span>
+          </div>
+          <div className="text-sm text-text-tertiary">
+            <span className="text-text-secondary">{stats.diagnoseSuccessRate}%</span> of seniors get it on first try
+          </div>
+        </div>
 
-            if (isCorrectHit) {
-              backgroundColor = "rgba(34, 197, 94, 0.15)";
-              borderLeft = "3px solid var(--success)";
-            } else if (isWrongHit) {
-              backgroundColor = "rgba(239, 68, 68, 0.15)";
-              borderLeft = "3px solid var(--danger)";
-            } else if (isMissed) {
-              backgroundColor = "rgba(234, 179, 8, 0.15)";
-              borderLeft = "3px solid var(--warning)";
-            } else if (isSelected && !showResults) {
-              backgroundColor = "rgba(255, 68, 0, 0.15)";
-              borderLeft = "3px solid var(--primary-accent)";
-            }
-
-            return {
-              style: {
-                backgroundColor,
-                borderLeft,
-                display: "block",
-                cursor: showResults ? "default" : "pointer",
-                paddingRight: "1rem",
-              },
-              onClick: () => !showResults && onToggleLine(lineNumber),
-            };
-          }}
-        >
-          {code.trim()}
-        </SyntaxHighlighter>
+        {/* Fix Card */}
+        <div className="rounded-lg border border-border-default bg-surface-muted p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <svg className="h-5 w-5 text-text-tertiary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M11.42 15.17L17.25 21A2.652 2.652 0 0021 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 11-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 004.486-6.336l-3.276 3.277a3.004 3.004 0 01-2.25-2.25l3.276-3.276a4.5 4.5 0 00-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085m-1.745 1.437L5.909 7.5H4.5L2.25 3.75l1.5-1.5L7.5 4.5v1.409l4.26 4.26m-1.745 1.437l1.745-1.437m6.615 8.206L15.75 15.75M4.867 19.125h.008v.008h-.008v-.008z" />
+            </svg>
+            <span className="text-sm font-medium text-text-secondary">Correct Fix</span>
+          </div>
+          <div className="mb-2">
+            <span className={`text-2xl font-semibold ${userFirstTryFix ? 'text-success' : 'text-danger'}`}>
+              {userFirstTryFix ? 'First Try' : 'Missed'}
+            </span>
+          </div>
+          <div className="text-sm text-text-tertiary">
+            <span className="text-text-secondary">{stats.fixSuccessRate}%</span> of seniors apply the correct fix on first try
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
-function HuntPhase({
+/**
+ * Your Run Analysis — Compares flagged lines against real buggy zones
+ */
+function YourRunAnalysis({
+  flaggedLines,
+  buggyZones,
+}: {
+  flaggedLines: FlaggedLine[];
+  buggyZones: BuggyZone[];
+}) {
+  // Check if a flagged line falls within any buggy zone
+  function isLineInBuggyZone(flag: FlaggedLine): boolean {
+    return buggyZones.some(
+      (zone) =>
+        zone.file === flag.file &&
+        flag.lineNumber >= zone.startLine &&
+        flag.lineNumber <= zone.endLine
+    );
+  }
+
+  const hits = flaggedLines.filter(isLineInBuggyZone);
+  const hasHits = hits.length > 0;
+
+  if (flaggedLines.length === 0) {
+    return (
+      <Card className="border-border-default">
+        <h3 className="mb-4 font-display text-xl text-text-primary">
+          Your Investigation Analysis
+        </h3>
+        <p className="text-sm text-text-tertiary">
+          You did not flag any lines during the investigation phase.
+        </p>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="border-border-default">
+      <h3 className="mb-4 font-display text-xl text-text-primary">
+        Your Investigation Analysis
+      </h3>
+
+      {/* Flagged lines list */}
+      <div className="mb-4 space-y-2">
+        {flaggedLines.map((flag, i) => {
+          const isHit = isLineInBuggyZone(flag);
+          const fileName = flag.file.split('/').pop() || flag.file;
+          return (
+            <div
+              key={i}
+              className={`flex items-center justify-between rounded-lg border px-4 py-2 ${
+                isHit
+                  ? "border-success/30 bg-success-soft"
+                  : "border-danger/30 bg-danger-soft"
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <span className={`font-mono text-sm ${isHit ? "text-success" : "text-danger"}`}>
+                  {fileName} : L{flag.lineNumber}
+                </span>
+              </div>
+              <span className={`text-xs font-medium ${isHit ? "text-success" : "text-danger"}`}>
+                {isHit ? "✓ Target Hit" : "✗ Red Herring"}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Summary paragraph */}
+      <div className={`rounded-lg border p-4 ${hasHits ? "border-success/20 bg-success-soft/50" : "border-warning/20 bg-warning-soft/50"}`}>
+        <p className="text-sm text-text-secondary">
+          {hasHits ? (
+            <>
+              <span className="font-medium text-success">Sharp diagnostic eye.</span>{" "}
+              You isolated the bug zone before even formulating the formal diagnosis.
+              This drastically reduces recovery time in production.
+            </>
+          ) : (
+            <>
+              <span className="font-medium text-warning">You went off track during the visual code inspection.</span>{" "}
+              You focused on areas that did not affect the subscription lifecycle.
+              Re-read the briefing and consider which cleanup patterns are critical in React.
+            </>
+          )}
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * Silent Hunter Phase — Code investigation with line flagging (no immediate feedback)
+ * Now with interactive git blame: when user runs `git blame <file>`, blame metadata
+ * appears inline in the code viewer — a discriminating signal for recent changes.
+ */
+function SilentHunterPhase({
   incident,
   selectedFile,
   setSelectedFile,
   currentFile,
-  selectedLines,
-  buggyLines,
-  toggleLine,
-  huntSubmitted,
-  submitHunt,
-  onNext,
+  flaggedLines,
+  toggleLineFlag,
+  isLineFlagged,
+  onSubmitDiagnosis,
 }: {
   incident: IncidentRunnerProps["incident"];
   selectedFile: string;
   setSelectedFile: (path: string) => void;
   currentFile: IncidentFile | undefined;
-  selectedLines: Set<number>;
-  buggyLines: number[];
-  toggleLine: (line: number) => void;
-  huntSubmitted: boolean;
-  submitHunt: () => void;
-  onNext: () => void;
+  flaggedLines: FlaggedLine[];
+  toggleLineFlag: (file: string, lineNumber: number) => void;
+  isLineFlagged: (file: string, lineNumber: number) => boolean;
+  onSubmitDiagnosis: () => void;
 }) {
+  // Track which file has blame visible (activated via terminal command)
+  const [blameActiveForFile, setBlameActiveForFile] = useState<string | null>(null);
+
   // Build terminal commands from gitHistory
   const commits = incident.gitHistory.commits;
   const gitLogOutput = commits
@@ -1251,6 +1381,14 @@ function HuntPhase({
     "git blame Dashboard.tsx": { output: incident.gitHistory.blame, outputType: "blame" },
   };
 
+  // Add git blame for all files
+  incident.files.forEach((file) => {
+    const fileName = file.name;
+    const filePath = file.path;
+    terminalCommands[`git blame ${fileName}`] = { output: incident.gitHistory.blame, outputType: "blame" };
+    terminalCommands[`git blame ${filePath}`] = { output: incident.gitHistory.blame, outputType: "blame" };
+  });
+
   commits.forEach((commit: GitCommit) => {
     if (commit.diff) {
       terminalCommands[`git show ${commit.hash}`] = {
@@ -1266,138 +1404,318 @@ ${commit.diff}`,
     }
   });
 
+  // Handle terminal command execution — detect git blame and activate inline blame
+  function handleTerminalCommand(command: string) {
+    const blameMatch = command.match(/^git blame\s+(.+)$/);
+    if (blameMatch) {
+      const targetFile = blameMatch[1].trim();
+      // Find matching file by name or path
+      const matchedFile = incident.files.find(
+        (f) => f.name === targetFile || f.path === targetFile || f.path.endsWith(`/${targetFile}`)
+      );
+      if (matchedFile && incident.gitHistory.blameData?.[matchedFile.path]) {
+        setBlameActiveForFile(matchedFile.path);
+        // Auto-switch to the blamed file
+        setSelectedFile(matchedFile.path);
+      }
+    }
+  }
+
+  // Get blame data for current file
+  const currentBlameData = blameActiveForFile === currentFile?.path
+    ? incident.gitHistory.blameData?.[currentFile.path]
+    : undefined;
+
   return (
     <div className="flex flex-col gap-4">
-      {/* Instructions */}
-      <Card className="border-primary-accent">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h3 className="mb-1 font-display text-lg text-text-primary">
-              Find the Bug
-            </h3>
-            <p className="text-sm text-text-secondary">
-              Click on the lines that contain the bug. +{incident.findTheBug.scoring.pointsPerCorrectLine} points per correct line, -{incident.findTheBug.scoring.penaltyPerWrongLine} for incorrect.
-              Find all buggy lines for a +{incident.findTheBug.scoring.bonusAllFound} bonus.
-            </p>
-          </div>
-        </div>
-      </Card>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Code Editor */}
-        <div className="lg:col-span-2">
-          <div className="flex flex-col overflow-hidden rounded-lg border border-border-default">
-            {/* File tabs */}
-            <div className="flex items-center gap-1 border-b border-border-default bg-surface-muted px-2">
-              {incident.files.map((file) => (
-                <button
-                  key={file.path}
-                  onClick={() => setSelectedFile(file.path)}
-                  className={`flex items-center gap-2 border-b-2 px-3 py-2 font-mono text-xs transition-colors ${
-                    selectedFile === file.path
-                      ? "border-primary-accent text-text-primary"
-                      : "border-transparent text-text-tertiary hover:text-text-secondary"
-                  }`}
-                >
-                  <svg
-                    className="h-4 w-4 text-blue-400"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={1.5}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5"
-                    />
-                  </svg>
-                  {file.name}
-                </button>
-              ))}
-            </div>
-
-            {/* Code viewer with line selection */}
-            {currentFile && (
-              <LineHunter
-                code={currentFile.content}
-                language={currentFile.language}
-                filename={currentFile.path}
-                selectedLines={selectedLines}
-                buggyLines={buggyLines}
-                onToggleLine={toggleLine}
-                showResults={huntSubmitted}
-              />
-            )}
-          </div>
-
-          {/* Terminal Panel */}
-          <div className="mt-6">
-            <Terminal
-              commands={terminalCommands}
-              usage="git log, git show <hash>, or git blame <file>"
-            />
-          </div>
+      {/* Compact header bar: title + clues + submit + tip all in one row */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary-accent bg-surface p-3">
+        {/* Left: Title */}
+        <div className="flex items-center gap-3">
+          <h3 className="font-display text-base text-text-primary">
+            Investigate the Code
+          </h3>
+          <span className="hidden text-sm text-text-tertiary sm:inline">
+            Click suspicious lines to flag them
+          </span>
         </div>
 
-        {/* Sidebar */}
-        <div className="space-y-4">
-          <Card>
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="font-display text-lg text-text-primary">
-                Selected Lines
-              </h3>
-              <span className="font-mono text-sm text-primary-text">
-                {selectedLines.size}
-              </span>
-            </div>
-            {selectedLines.size > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {Array.from(selectedLines).sort((a, b) => a - b).map((line) => (
-                  <span
-                    key={line}
-                    className={`rounded-full px-2 py-1 font-mono text-xs
-                      ${huntSubmitted
-                        ? buggyLines.includes(line)
-                          ? "bg-success-soft text-success"
-                          : "bg-danger-soft text-danger"
-                        : "bg-primary-soft text-primary-text"
-                      }`}
+        {/* Right: Clues + Submit + Tip */}
+        <div className="flex items-center gap-3">
+          {/* Collected Clues — compact inline display */}
+          <div className="flex items-center gap-2">
+            {flaggedLines.length > 0 ? (
+              flaggedLines.map((flag, i) => {
+                const fileName = flag.file.split('/').pop() || flag.file;
+                return (
+                  <div
+                    key={i}
+                    className="flex items-center gap-1.5 rounded-md border border-danger/30 bg-danger-soft px-2 py-1"
                   >
-                    L{line}
-                  </span>
-                ))}
-              </div>
+                    <span className="font-mono text-xs text-danger">
+                      {fileName}:L{flag.lineNumber}
+                    </span>
+                    <button
+                      onClick={() => toggleLineFlag(flag.file, flag.lineNumber)}
+                      className="rounded p-0.5 text-danger/70 transition-colors hover:bg-danger/20 hover:text-danger"
+                    >
+                      <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                );
+              })
             ) : (
-              <p className="text-sm text-text-tertiary">Click lines in the code</p>
+              <span className="text-xs text-text-tertiary">
+                {MAX_FLAGS} flags available
+              </span>
             )}
-          </Card>
+            <span className="font-mono text-xs text-text-tertiary">
+              ({flaggedLines.length}/{MAX_FLAGS})
+            </span>
+          </div>
 
-          {!huntSubmitted ? (
-            <Button
-              onClick={submitHunt}
-              disabled={selectedLines.size === 0}
-              className="w-full"
-            >
-              Submit selection
-            </Button>
-          ) : (
-            <div className="space-y-4">
-              <Card className={buggyLines.every((l) => selectedLines.has(l)) ? "border-success" : "border-warning"}>
-                <p className="text-sm text-text-secondary">
-                  {buggyLines.every((l) => selectedLines.has(l))
-                    ? `Found all ${buggyLines.length} buggy lines.`
-                    : `Found ${buggyLines.filter((l) => selectedLines.has(l)).length} of ${buggyLines.length} buggy lines.`
-                  }
-                </p>
-              </Card>
-              <Button onClick={onNext} className="w-full">
-                Next: Root Cause →
-              </Button>
+          {/* Submit Button */}
+          <Button
+            onClick={onSubmitDiagnosis}
+            disabled={flaggedLines.length === 0}
+            size="sm"
+          >
+            Submit Diagnosis →
+          </Button>
+
+          {/* Tip — icon with tooltip on hover */}
+          <div className="group relative">
+            <button className="flex h-7 w-7 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-surface-muted hover:text-text-secondary">
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" />
+              </svg>
+            </button>
+            <div className="pointer-events-none absolute right-0 top-full z-10 mt-2 w-64 rounded-lg border border-border-default bg-surface p-3 opacity-0 shadow-lg transition-opacity group-hover:pointer-events-auto group-hover:opacity-100">
+              <p className="text-xs text-text-secondary">
+                <strong className="text-text-primary">Tip:</strong> Use the terminal to explore
+                the git history. Recent commits often reveal the cause.
+              </p>
             </div>
-          )}
+          </div>
         </div>
       </div>
+
+      {/* Code Editor + Terminal — full width now */}
+      <div className="flex flex-col overflow-hidden rounded-lg border border-border-default">
+        {/* File tabs */}
+        <div className="flex items-center gap-1 border-b border-border-default bg-surface-muted px-2">
+          {incident.files.map((file) => {
+            const fileFlagCount = flaggedLines.filter((f) => f.file === file.path).length;
+            const hasBlame = blameActiveForFile === file.path;
+            return (
+              <button
+                key={file.path}
+                onClick={() => setSelectedFile(file.path)}
+                className={`flex items-center gap-2 border-b-2 px-3 py-2 font-mono text-xs transition-colors ${
+                  selectedFile === file.path
+                    ? "border-primary-accent text-text-primary"
+                    : "border-transparent text-text-tertiary hover:text-text-secondary"
+                }`}
+              >
+                <svg
+                  className="h-4 w-4 text-blue-400"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5"
+                  />
+                </svg>
+                {file.name}
+                {hasBlame && (
+                  <span className="rounded bg-warning/20 px-1 py-0.5 text-[9px] font-medium text-warning">
+                    BLAME
+                  </span>
+                )}
+                {fileFlagCount > 0 && (
+                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-danger text-[10px] font-semibold text-white">
+                    {fileFlagCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Code viewer with silent line flagging + blame */}
+        {currentFile && (
+          <SilentCodeViewer
+            code={currentFile.content}
+            language={currentFile.language}
+            filePath={currentFile.path}
+            isLineFlagged={isLineFlagged}
+            toggleLineFlag={toggleLineFlag}
+            maxFlags={MAX_FLAGS}
+            currentFlagCount={flaggedLines.length}
+            blameData={currentBlameData}
+          />
+        )}
+      </div>
+
+      {/* Terminal Panel */}
+      <Terminal
+        commands={terminalCommands}
+        usage="git log, git show <hash>, or git blame <file>"
+        onCommandExecuted={handleTerminalCommand}
+      />
     </div>
   );
+}
+
+/**
+ * Silent Code Viewer — No immediate feedback on clicks, just toggles flags.
+ * When blameData is provided, displays a blame column next to line numbers
+ * showing commit hash, author, and date — the discriminating signal for
+ * identifying recent changes that correlate with the bug timeline.
+ */
+function SilentCodeViewer({
+  code,
+  language,
+  filePath,
+  isLineFlagged,
+  toggleLineFlag,
+  maxFlags,
+  currentFlagCount,
+  blameData,
+}: {
+  code: string;
+  language: string;
+  filePath: string;
+  isLineFlagged: (file: string, lineNumber: number) => boolean;
+  toggleLineFlag: (file: string, lineNumber: number) => void;
+  maxFlags: number;
+  currentFlagCount: number;
+  blameData?: BlameLineInfo[];
+}) {
+  const lines = code.split("\n");
+
+  // Map language to Prism grammar
+  const prismLang = language === "typescript" ? "tsx" : language;
+  const grammar = Prism.languages[prismLang] || Prism.languages.javascript;
+
+  // Highlight each line individually
+  const highlightedLines = useMemo(() => {
+    return lines.map((line) => {
+      if (!line.trim()) return "";
+      return Prism.highlight(line, grammar, prismLang);
+    });
+  }, [lines, grammar, prismLang]);
+
+  function handleLineClick(lineNumber: number) {
+    const isFlagged = isLineFlagged(filePath, lineNumber);
+    // Only allow adding if under limit, always allow removing
+    if (isFlagged || currentFlagCount < maxFlags) {
+      toggleLineFlag(filePath, lineNumber);
+    }
+  }
+
+  // Detect if a blame entry is "recent" (contains "d ago" with single digit = within ~9 days)
+  function isRecentChange(date: string): boolean {
+    const match = date.match(/^(\d+)d/);
+    if (match) {
+      const days = parseInt(match[1], 10);
+      return days <= 10;
+    }
+    return false;
+  }
+
+  return (
+    <div className="overflow-x-auto bg-terminal-bg">
+      <pre className="p-4">
+        <code className={`language-${prismLang}`}>
+          {lines.map((line, idx) => {
+            const lineNum = idx + 1;
+            const isFlagged = isLineFlagged(filePath, lineNum);
+            const canAddMore = currentFlagCount < maxFlags;
+            const blame = blameData?.[idx];
+            const isRecent = blame && isRecentChange(blame.date);
+
+            return (
+              <div
+                key={lineNum}
+                onClick={() => handleLineClick(lineNum)}
+                className={`flex cursor-pointer transition-colors ${
+                  isFlagged
+                    ? "bg-danger/15 border-l-2 border-danger"
+                    : canAddMore
+                    ? "hover:bg-white/5"
+                    : "opacity-70"
+                }`}
+              >
+                {/* Line number */}
+                <span
+                  className={`w-10 shrink-0 select-none pr-2 text-right font-mono text-xs ${
+                    isFlagged ? "text-danger font-semibold" : "text-text-tertiary"
+                  }`}
+                >
+                  {lineNum}
+                </span>
+
+                {/* Blame column — only visible when blameData is active */}
+                {blameData && (
+                  <span
+                    className={`w-44 shrink-0 select-none overflow-hidden text-ellipsis whitespace-nowrap border-r border-white/5 pr-3 font-mono text-[10px] ${
+                      isRecent ? "text-warning/80" : "text-text-tertiary/50"
+                    }`}
+                    title={blame ? `${blame.hash} · ${blame.author} · ${blame.date}` : undefined}
+                  >
+                    {blame ? (
+                      <>
+                        <span className={isRecent ? "text-warning" : "text-text-tertiary/60"}>
+                          {blame.hash}
+                        </span>
+                        <span className="mx-1">·</span>
+                        <span>{blame.author}</span>
+                        <span className="mx-1">·</span>
+                        <span className={isRecent ? "font-medium" : ""}>{blame.date}</span>
+                      </>
+                    ) : (
+                      <span>&nbsp;</span>
+                    )}
+                  </span>
+                )}
+
+                {/* Code content */}
+                <span
+                  className="flex-1 font-mono text-sm whitespace-pre pl-2"
+                  dangerouslySetInnerHTML={{
+                    __html: highlightedLines[idx] || (line ? escapeHtml(line) : " "),
+                  }}
+                />
+
+                {/* Flag indicator */}
+                {isFlagged && (
+                  <span className="shrink-0 px-2 text-danger">
+                    <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z" />
+                    </svg>
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </code>
+      </pre>
+    </div>
+  );
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 }

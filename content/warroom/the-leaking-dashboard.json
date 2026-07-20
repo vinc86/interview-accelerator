@@ -120,19 +120,90 @@
         "diff": "diff --git a/src/utils/export.ts b/src/utils/export.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/utils/export.ts\n@@ -0,0 +1,15 @@\n+export function exportToCSV(data: any[], filename: string) {\n+  const csv = convertToCSV(data);\n+  const blob = new Blob([csv], { type: 'text/csv' });\n+  downloadBlob(blob, filename);\n+}"
       }
     ],
-    "blame": "f3d8a2b (Sarah Chen    7 days ago)  1: import { useState, useEffect } from 'react';\na4f2e1c (Marcus Johnson 8 days ago)  2: import { analyticsService } from '../services/analytics';\n91c7b3f (Sarah Chen    9 days ago)  3:\n91c7b3f (Sarah Chen    9 days ago)  4: export function Dashboard() {\n91c7b3f (Sarah Chen    9 days ago)  5:   const [metrics, setMetrics] = useState<Metrics | null>(null);\n91c7b3f (Sarah Chen    9 days ago)  6:   const [isLoading, setIsLoading] = useState(true);\n91c7b3f (Sarah Chen    9 days ago)  7:\na4f2e1c (Marcus Johnson 8 days ago)  8:   useEffect(() => {\na4f2e1c (Marcus Johnson 8 days ago)  9:     // Subscribe to real-time updates\na4f2e1c (Marcus Johnson 8 days ago) 10:     analyticsService.subscribe((data) => {\na4f2e1c (Marcus Johnson 8 days ago) 11:       setMetrics(data);\na4f2e1c (Marcus Johnson 8 days ago) 12:       setIsLoading(false);\na4f2e1c (Marcus Johnson 8 days ago) 13:     });\na4f2e1c (Marcus Johnson 8 days ago) 14:\na4f2e1c (Marcus Johnson 8 days ago) 15:     // Initial fetch\na4f2e1c (Marcus Johnson 8 days ago) 16:     analyticsService.fetch().then(setMetrics);\n91c7b3f (Sarah Chen    9 days ago) 17:   }, []);"
+    "blame": "src/components/Dashboard.tsx\n─────────────────────────────────────────────────────────────────────────────\nf3d8a2b  S. Chen     7 days ago    1│ import { useState, useEffect } from 'react';\na4f2e1c  M. Johnson  8 days ago    2│ import { analyticsService } from '../services/analytics';\n91c7b3f  S. Chen     9 days ago    3│\n91c7b3f  S. Chen     9 days ago    4│ export function Dashboard() {\n91c7b3f  S. Chen     9 days ago    5│   const [metrics, setMetrics] = useState<Metrics | null>(null);\n91c7b3f  S. Chen     9 days ago    6│   const [isLoading, setIsLoading] = useState(true);\n91c7b3f  S. Chen     9 days ago    7│\na4f2e1c  M. Johnson  8 days ago    8│   useEffect(() => {\na4f2e1c  M. Johnson  8 days ago    9│     // Subscribe to real-time updates\na4f2e1c  M. Johnson  8 days ago   10│     analyticsService.subscribe((data) => {\na4f2e1c  M. Johnson  8 days ago   11│       setMetrics(data);\na4f2e1c  M. Johnson  8 days ago   12│       setIsLoading(false);\na4f2e1c  M. Johnson  8 days ago   13│     });\na4f2e1c  M. Johnson  8 days ago   14│\na4f2e1c  M. Johnson  8 days ago   15│     // Initial fetch\na4f2e1c  M. Johnson  8 days ago   16│     analyticsService.fetch().then(setMetrics);\n91c7b3f  S. Chen     9 days ago   17│   }, []);\n91c7b3f  S. Chen     9 days ago   18│\n91c7b3f  S. Chen     9 days ago   19│   useEffect(() => {\n91c7b3f  S. Chen     9 days ago   20│     // Auto-refresh every 30 seconds\n91c7b3f  S. Chen     9 days ago   21│     const interval = setInterval(() => {\n91c7b3f  S. Chen     9 days ago   22│       analyticsService.fetch().then(setMetrics);\n91c7b3f  S. Chen     9 days ago   23│     }, 30000);\n91c7b3f  S. Chen     9 days ago   24│\n91c7b3f  S. Chen     9 days ago   25│     return () => clearInterval(interval);\n91c7b3f  S. Chen     9 days ago   26│   }, []);\n91c7b3f  S. Chen     9 days ago   27│\n91c7b3f  S. Chen     9 days ago   28│   if (isLoading) return <LoadingSpinner />;\n91c7b3f  S. Chen     9 days ago   29│\n91c7b3f  S. Chen     9 days ago   30│   return (\n91c7b3f  S. Chen     9 days ago   31│     <div className=\"dashboard\">\n91c7b3f  S. Chen     9 days ago   32│       <MetricsGrid metrics={metrics} />\n91c7b3f  S. Chen     9 days ago   33│       <RealtimeChart data={metrics?.timeSeries} />\n91c7b3f  S. Chen     9 days ago   34│     </div>\n91c7b3f  S. Chen     9 days ago   35│   );\n91c7b3f  S. Chen     9 days ago   36│ }",
+    "blameData": {
+      "src/components/Dashboard.tsx": [
+        { "hash": "f3d8a2b", "author": "S. Chen", "date": "7d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" },
+        { "hash": "91c7b3f", "author": "S. Chen", "date": "9d ago" }
+      ],
+      "src/services/analytics.ts": [
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" },
+        { "hash": "a4f2e1c", "author": "M. Johnson", "date": "8d ago" }
+      ]
+    }
   },
 
   "findTheBug": {
-    "buggyLines": [
+    "zones": [
       {
+        "id": "subscription-effect",
         "file": "src/components/Dashboard.tsx",
-        "lines": [9, 10, 11, 12, 13]
+        "startLine": 8,
+        "endLine": 17,
+        "problemType": "missing-code"
       }
     ],
     "scoring": {
-      "pointsPerCorrectLine": 10,
-      "penaltyPerWrongLine": 5,
+      "pointsPerZone": 20,
+      "pointsForType": 10,
       "bonusAllFound": 15
     }
   },

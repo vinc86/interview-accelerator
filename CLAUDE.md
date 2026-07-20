@@ -1,155 +1,252 @@
 @AGENTS.md
 
-# CLAUDE.md — become.dev
+# CLAUDE.md — become.dev · Interview Accelerator
 
-Self-paced learning platform for frontend engineers. Solo developer (Vinz). The
-launch product (v1.5 pivot) is the **Interview Accelerator**: senior frontend
-interview prep, paid early access. Read this file fully before writing any code.
+Solo developer (Vinz). The launch product is the **Interview Accelerator**: senior
+frontend interview prep built on simulated real-work scenarios. Read this file fully
+before writing any code.
 
 **CURRENT PHASE: Phase 1 — Accelerator STANDALONE slice** (docs/ROADMAP.md).
-The Accelerator is its own app surface: NO Module Engine, NO cookies/gamification,
-NO track logic, single entitlement boolean `has_accelerator`. Shared mandatory
-foundations: same Supabase project, same design tokens, same content schema +
-validator, same repo. Study modules, Catalog, full onboarding/dashboard, the War
-Room timed runner and the live simulator are all DEFERRED. Do not build deferred
-scope ambiently, even when it would be "easy while we're here".
+Own app surface: NO Module Engine, NO cookies, NO track logic, single entitlement
+boolean `has_accelerator`. Shared mandatory foundations: same Supabase project, same
+design tokens, same content schema + validator, same repo. Study modules, Catalog,
+full onboarding/dashboard, the timed War Room runner and the live simulator are all
+DEFERRED. Do not build deferred scope ambiently, even when "easy while we're here".
+
+## Positioning and product identity (governs ALL user-facing copy and IA)
+
+**The promise: practice the job, not the quiz.** Simulated real-work scenarios for
+frontend engineers preparing for mid/senior interviews. Concrete beats abstract in
+every headline: a real incident hook ("A dashboard leaks 2 GB before the tab dies.
+Find out why.") always beats a skills framework.
+
+**Flagship surfaces — lead every narrative (landing hero, nav order, pricing
+bullets): 1. War Room** (production incidents: briefing → investigation →
+post-mortem) and **2. Deep-Dive Labs** (hands-on debugging in realistic codebases,
+your own tools). These ARE the product identity.
+
+**Supporting flow — present as steps, never as headline:**
+- **Calibration Ladder** (free): the entry step inside the product. "Find your
+  starting point" — it is the onboarding, not the pitch.
+- **Scenario Bank / Questions**: drills organized by technology and seniority.
+  Framed as preparation between simulations.
+- Behavioral: coming soon (technical behavioral). Companies: teaser only
+  (JD-driven prep, arrives with the simulator).
+
+**Content families are named, never lettered.** The three authoring families are
+`diagnosis`, `judgment`, `articulation` — descriptive slugs used in the schema and
+in internal docs. Letter labels (A/B/C) are banned everywhere, including internal
+docs: they read as jargon and have already leaked into marketing once. Families are
+a coverage and quality tool for authoring; they NEVER appear as user-facing
+navigation or as a "framework" section. If a page needs to explain value, it shows
+a concrete scenario, not a taxonomy.
+
+## Architecture thesis — evaluation engine, runs, profile, modes
+
+The durable asset is not the content library: it is the **evaluation engine** — the
+thing that observes HOW the user reasons and returns honest, anchored signal
+(why-chains, pushback, distractor refutation, ladder that measures instead of asking).
+Everything else is a skin over it.
+
+**One primitive: the `run`.** A realistic situation → tracked decisions (hypothesis,
+evidence gathered, choice made, defense under pushback) → structured signal emitted.
+A War Room incident is a run. A tradeoff scenario is a short run. A mock interview is
+a sequence of conversational runs. Future modes (code review, architecture) are new
+CONTENT over the same primitive, never new engines. If a proposed feature requires a
+second engine, it is out of scope until proven otherwise.
+
+**Runs deposit into a profile.** Each run updates capability signals (diagnosis,
+judgment, articulation, calibration, depth per area) — signals, never a score. The
+compounding value lives here: by run ten the system knows patterns the user does not
+("hypotheses are sound, but you fold at the first pushback"). At launch the profile
+may surface almost nothing; it must still be written to from day one, because
+retrofitting signal history later costs weeks.
+
+**Interview is the wedge, not the ceiling.** Users enter because they have an
+interview in two weeks (the only moment this is an impulse purchase); the growth
+promise ("you always know where you stand and what's missing") is EARNED after they
+see the engine work, never declared on the landing page. Revenue follows the same
+order: one-time entry now, optional light subscription for a living profile later —
+and only when the catalog can feed a weekly habit.
 
 ## Documents — two classes, different authority
 
-**ACTIVE — govern the standalone Accelerator build (never contradict):**
+**ACTIVE — govern the standalone build (never contradict):**
 - `docs/ROADMAP.md` — THE authority: current phase, build order, scope, NOT-DOING.
 - `app/globals.css` — design tokens, the only source of colors/radii/type.
 - `types/content.ts` + `scripts/validate-content.ts` — shared content schema + gate.
-- `docs/specs/mvp-15-scenari.md` — Accelerator content spec.
+- `docs/specs/mvp-scenarios.md` — Accelerator content spec.
+- `docs/specs/content-quality-bar.md` — shared quality standard for all authoring.
 - `prompts/` — authoring toolchain (versioned; server-side only at runtime).
 
-**ARCHIVE — the Phase 3 platform design (learning modules, cookie economy, Option B
-freemium, module engine). Historical rationale. Consult ONLY when explicitly asked
-to work on deferred scope. Where these conflict with ROADMAP.md or this file, they
-ALWAYS lose — do not implement anything from them ambiently:**
+**ARCHIVE — Phase 3 platform design (modules, cookie economy, Option B freemium,
+module engine). Historical rationale. Consult ONLY when explicitly asked to work on
+deferred scope. Where these conflict with ROADMAP.md or this file, they ALWAYS
+lose — never implement from them ambiently:**
 - `docs/archive/epic-backlog-v1.5.pdf`
-- `docs/archive/platform-plan.md` — product decisions (§4.5 cookie economy, §5 monetization,
-  §7.4 War Room, §12 launch sequencing).
-- `app/globals.css` — design tokens. The ONLY source of colors, radii, type scale.
-- `types/content.ts` — content schema (EPIC-11). The universal contract: authoring
-  pipeline, gap-coach output, and runtime all conform to it.
-- `scripts/validate-content.ts` — deterministic content gate. Generated content must
-  pass it before review or rendering.
+- `docs/archive/platform-plan.md`
 
 ## Non-negotiable product rules
 
-### Monetization (v1.5 — decided, do not redesign)
-- **Launch product: Interview Accelerator early access.** Tiered pricing: the price
-  rises as the scenario catalog grows; each buyer keeps the tier they entered at.
-  Free surface at launch: the calibration ladder + 2 teaser scenarios. Everything
-  else in the Accelerator is entitlement-gated.
-- Launch entitlement is a single boolean (`has_accelerator`), checked **server-side**
-  in the content loader. Client state is presentation only. Never gate by hiding UI
-  alone. Track-level entitlements return with the study modules (Phase 3).
-- **Phase 3 (post-signal) module freemium — rules retained for when modules return:**
-  Foundations completely free; Professional + Advanced paid; `freePreview: true` on
-  lesson 1 of every paid module (fully playable, upgrade prompt at the END of the
-  lesson, never mid-content).
-- Payments via Merchant of Record (Paddle/Lemon Squeezy). Never integrate raw Stripe.
+### Monetization (decided, do not redesign)
+- One product: **Accelerator early access**, one-time, tiered — the price rises as
+  the catalog grows, each buyer keeps their entry tier.
+- Free surface: Calibration Ladder + 2 teaser scenarios. Everything else gated by
+  `has_accelerator`, checked **server-side in the content loader**. Client state is
+  presentation only; never gate by hiding UI alone. Paid content (solutions,
+  post-mortems, full materials) must never reach the client bundle before
+  entitlement + the relevant reveal step.
+- Payments via Merchant of Record (Paddle/Lemon Squeezy). Never raw Stripe.
+- EU consumer law applies: withdrawal-right consent at checkout, Impressum, privacy,
+  terms from day one.
 
-### Cookie economy [PHASE 3 — DORMANT. The standalone Accelerator has NO cookies,
-### no hints economy, no gamification. Do not implement any of this now.]
-- Cookies are a REWARD/STATUS currency. They NEVER gate progression.
-- Lesson N+1 unlocks on completion of lesson N. No cookie cost, ever.
-- Earning: +10 correct exercise, +5 first-attempt, +25 lesson, +15 quiz, +100 module
-  final. Spending: hints (−5), early Field Notes unlock (−50), War Room entry (−25).
-- Runtime-generated / personal content (remediation modules, simulator sessions):
-  `cookies: false`. Generated content must never mint currency.
+### Gamification boundary (decided)
+- **Stars, per incident, derived ONLY from first-try accuracy**: ★★★ diagnosis AND
+  fix first try · ★★ one of the two · ★ completed. No points, no leaderboards, no
+  global star counters, stars never gate anything.
+- **Outcomes are gamified, exploratory acts never are**: hypothesis, flags, terminal
+  use earn nothing and are analyzed only in the debrief.
+- Senior benchmarking: first-try accuracy + silent `durationSeconds`. NO visible
+  time comparison in the untimed War Room ("no timer" is surface identity); time
+  benchmarks belong to the future timed runner. Author benchmarks live in the
+  content schema, replaced by community data when N is meaningful.
+- Cookie economy is Phase 3 (modules) — nothing of it in the standalone.
 
-### The three locks [standalone Accelerator uses only open / purchase-locked;
-### the full three-lock system returns with the study modules]
-1. **Completion lock** — neutral gray, "completa P01". Progression gating.
-2. **Purchase lock** — brand tint (`--lock-purchase`), upgrade CTA. It is an
-   invitation, not an error. Never red.
-3. **Assess gate** — the Assess tab unlocks on first exercise attempt.
+### War Room format (canonical flow — content mode, no timer)
+briefing → **hypothesis** (choice, no points) → **hunt** (silent line flags, max
+flags defined per-incident in schema; suspicion tint is amber-brand, never red/green
+before reveal) → diagnose (MCQ) → fix-choice (3 plausible diffs) → solution →
+**personalized post-mortem** ("Your run": hypothesis + flags + choices; refutation
+of YOUR fix expanded first; pattern + whatYouCouldHaveNoticed always expanded) →
+**transfer check** (one closed question, different context, same pattern).
+- Clues live in materials, never underlined by the system: git blame renders
+  NEUTRAL (hash grouping, non-semantic colors); recency correlation is the
+  learner's job and is discussed in the debrief, not highlighted in the UI.
+- Tags describe the domain, never the mechanism (validator blocklist + spirit).
+- NO hint UI exists in this surface. Tool affordances (terminal usage line) are
+  not hints.
+- Post-mortem renders for every outcome. Debrief feedback teaches mechanism, never
+  grades style ("Sharp eye" praise-speak is banned; a red-herring flag gets the
+  reason it looked suspicious and the evidence that clears it).
+- No culprit markers (`isCulprit`, buggy lines, correct indices) may reach the
+  client before the step that reveals them.
+- **The phases are a NAMED protocol, identical in every incident** (working name
+  "The Incident Protocol": read the symptom → commit to a hypothesis → gather
+  evidence → name the cause → choose the fix → prove it). The UI names the
+  protocol and the current step; content never reorders or skips phases. The
+  protocol is the product's confidence mechanism: after N incidents the user
+  never faces the "where do I start" void.
+- **Interviewer voice in phase prompts.** Phase copy is phrased the way an
+  interviewer would ask it in a shared-debugging round ("So what do you think is
+  actually happening here?" not "Select the root cause"). Closed format stays;
+  only the voice changes. Convention lives in the incident-writer agent.
+- **Error normalization.** Post-mortem copy explicitly frames a wrong initial
+  hypothesis corrected by evidence as a SENIOR signal ("this is what interviewers
+  want to see"). Never shame the wrong path; show the recovery.
+- Pressure arc (NEXT): guided → cold case → timed → defense. The War Room shows
+  the arc per incident; replaying is climbing, not repeating.
+- **Growth language in every debrief**: reference the user's own history where it
+  exists ("third run on memory: first time first-try"). Progress is stated from
+  measured data, never as encouragement.
+
+### Evaluation signals (apply to debriefs, post-mortems, and the interviewer prompt)
+- **Confidence calibration is a first-class signal**, alongside depth / ambiguity /
+  communication / judgment. Knowing little and saying so scores well; asserting
+  confidently while wrong scores badly; hedging while correct also scores badly.
+  Well-calibrated engineers are the senior signal.
+- **Verdict AND trajectory.** The honest hire/no-hire stays (a flattering debrief is
+  a defective product), but it is presented next to readiness trend across sessions
+  (today vs previous vs best). Never replace the verdict with the trend.
+- **Memory across sessions.** The interviewer reads prior debriefs in
+  `docs/debriefs/` before a session and revisits old gaps by name ("eight weeks ago
+  you stalled on Fiber — explain it again"). Cheap to implement, high perceived
+  value: it is the engine remembering the person.
+- **Gap → run routing.** When a debrief gap maps to an existing incident or scenario,
+  the remediation links straight into that run instead of prescribing reading.
 
 ## Design system (tokens in app/globals.css — never hardcode values)
 
-- **Orange budget: max ONE solid primary action per view.** `#ff4400` full tone is
-  reserved for NON-TEXT accents (progress bars, active tab indicator, focus ring,
-  current-lesson sidebar marker) via `--primary-accent`.
-- Interactive fills use `--primary` (`#cc3700` light / `#ff4400` dark) with
-  `--on-primary` text. NEVER white text on `#ff4400` in light mode (3.4:1, fails AA).
-- Orange also marks: the cookie pill/amounts (`--primary-text`), purchase locks.
-  Nothing else. Semantic colors (success/warning/danger/info) never mix with brand:
-  correct answers are green, diffs are red/green, War Room identity is red-tinted.
-- Neutrals are warm stone, not cold gray. Dark mode is the product default
-  (`<html class="dark">`).
-- Typography: Poppins headings (weight 500 only), DM Sans body, JetBrains Mono code.
-- WCAG 2.2 is a hard requirement: visible focus (`--ring`), timer states conveyed by
-  text as well as color, `prefers-reduced-motion` respected, keyboard paths for
-  everything including source-line selection in War Room/labs.
+- **Orange budget: max ONE solid primary action per view.** `#ff4400` full tone
+  reserved for NON-TEXT accents via `--primary-accent`. Interactive fills use
+  `--primary` with `--on-primary` text; never white text on `#ff4400` in light mode.
+- Semantic colors never mix with brand: correct = green, diffs = red/green, War
+  Room identity = red-tinted badge. Suspicion/selection pre-reveal = amber-brand.
+- Warm stone neutrals; dark mode default. War Room readability: body text uses the
+  softened secondary tone on #121211-class backgrounds, reading columns ~620px,
+  compact CTAs (never full-width bars), progressive disclosure in briefings.
+- Typography: Poppins headings (500 only), DM Sans body, JetBrains Mono code.
+- WCAG 2.2 hard requirement: visible focus, keyboard paths for everything including
+  line flagging, `prefers-reduced-motion`, state conveyed by text as well as color.
 
-## Content architecture (EPIC-11 — the universal interface)
+## Content architecture (the universal interface)
 
-- Content lives in `content/modules/{module-id}/lessons/{lesson-id}/` as
-  `prose.mdx` + `exercises.json` + `quiz.json`, module `meta.json`, catalog in
-  `content/tracks.json` (generated, never hand-edited).
-- Components NEVER hardcode content or read these files directly: everything goes
-  through the loader (`lib/content.ts`), which enforces entitlements server-side.
-- Forward references use the canonical format `[→ {module-id} · {lesson-id} · {topic}]`
-  (e.g. `[→ A01 · l03 · event loop]`). No other format parses.
-- Exercise types: ORDER, PREDICT, IDENTIFY, CLASSIFY, FIX (+ interim repo-based
-  IMPLEMENT; in-browser execution arrives with EPIC-12).
-- Quiz: MCQ + SCENARIO (SCENARIO requires a `setup` context block; grouped submit;
-  no per-question feedback before submit; draft answers survive refresh).
-- Personal/remediation modules (`"track": "remediation", "personal": true`) share the
-  schema but never appear in Catalog or tracks.json, and award no cookies.
+- ALL content lives under `content/` as validated JSON conforming to
+  `types/content.ts`; components never hardcode content and never read files
+  directly — everything goes through `lib/content.ts`, which enforces entitlement
+  server-side and strips unrevealed fields per phase.
+- `scripts/validate-content.ts` is the deterministic gate: schema, code compilation,
+  PREDICT execution, incident structural checks (didactic post-mortem sections,
+  fixChoice discipline, tag blocklist, transferCheck, hypothesis alignment). It runs
+  before any human review and before any content ships.
+- Forward references: canonical format `[→ {module-id} · {lesson-id} · {topic}]`;
+  targets may not exist yet (future catalog) — format must still parse.
+### Content taxonomy — controlled vocabulary (validator-enforced)
 
-## Interview Accelerator (LAUNCH PRODUCT — EPIC-13 P0; simulator EPIC-17 post-revenue)
+Every piece of content declares `family`, `level` and `tech[]`. All three come from
+closed enums in `types/content.ts`; free-form values are a validation error, so
+filters never fragment (`react` vs `React` vs `reactjs`).
 
-- Launch scope: 8-10 human-reviewed scenarios + 1 take-home + free ladder + 2 teasers,
-  then +2 scenarios/week on the public roadmap. Every scenario is 100% human-reviewed;
-  the pipeline drafts, it never publishes.
-- **Block A ships as content at launch** (briefing + lab repo + post-mortem): zero
-  dependency on the timed runner. Build B/C components first (SCENARIO, fix-choice,
-  timed verbal block).
+- `family`: `diagnosis` (incidents, labs) · `judgment` (tradeoff scenarios) ·
+  `articulation` (spoken drills)
+- `level`: `mid` · `senior` · `staff` (staff reserved; unused at launch)
+- `tech[]` (1-4 per piece, most specific first):
+  `html` · `css` · `javascript` · `typescript` · `react` · `nextjs` ·
+  `state-management` · `data-fetching` · `performance` · `memory` · `rendering` ·
+  `accessibility` · `browser-apis` · `network` · `caching` · `ssr-hydration` ·
+  `forms` · `animation` · `security` · `testing` · `build-tooling` · `git` ·
+  `ci-cd` · `workflows` · `architecture` · `design-systems` · `observability` ·
+  `error-handling` · `i18n`
+- Adding a value to any enum is a PRODUCT decision: propose it, do not invent it.
+- Tags still describe the DOMAIN, never the mechanism of the fix (the mechanism
+  blocklist stays: `useEffect`, `cleanup`, `closure`, `unsubscribe`, `memo`, ...).
+  `react` + `memory` is right; `useEffect` + `cleanup` gives the answer away.
 
-- Taxonomy is the product thesis, not a style choice — three blocks:
-  **A · Diagnosis** (War Room-style incidents: briefing → investigation → post-mortem),
-  **B · Judgment** (SCENARIO + fix-choice among plausible diffs),
-  **C · Articulation** (timed verbal answers with rubric + model answer).
-- Sessions open with the **calibration ladder** (4-5 escalating practical items;
-  stops after two stumbles; deep-dive starts at the breaking point).
-- Scenario data comes from the EPIC-11 content layer (content type
-  `interview-scenario`), never from arrays in components.
-- War Room rules (EPIC-16): timer starts only on explicit entry; entry fee −25,
-  refunded + rewarded on solve, forfeited on abandon/timeout; correct diagnosis pays
-  its share even with a wrong fix; NO hint UI exists in this surface; post-mortem
-  renders for solved, failed and timed-out runs alike.
-- AI prompts (interviewer, gap coach, take-home generator) live in `prompts/`,
-  versioned, server-side only. Never ship a system prompt to the client.
+### Browse and filter (War Room, and every catalog surface)
+- Facets: `level`, `tech`, `status` (available / coming soon), `free`, and
+  `completion` (not started / solved / cold case available) once runs exist.
+- Filter state lives in URL query params (shareable, back-button correct,
+  server-rendered). Every facet shows counts; zero-result states suggest the
+  nearest non-empty filter instead of an empty page.
+- Default sort: newest first, but pieces marked `entryPoint: true` (one per family)
+  surface first for users with no completed runs.
+- Filtering never reveals gated content: locked pieces appear as cards with their
+  metadata and a purchase lock, never with materials.
+
+- The three-prompt authoring toolchain (interviewer, take-home generator, gap coach)
+  and the `warroom-incident-writer` agent draft; the validator gates; **Vinz reviews
+  100% and plays everything cold as the first customer** (content-quality-bar §4).
 
 ## Engineering conventions
 
-- Next.js 15 App Router, Tailwind v4, TypeScript strict (no `any`), Supabase
-  (auth + Postgres). Auth honours `?next=` redirects against an internal-path
-  allowlist only.
-- NEVER use localStorage/sessionStorage for progress or user state: progress,
-  cookies, entitlements and session state live in Supabase. (Exception: the pre-auth
-  onboarding assessment holds its draft in sessionStorage until signup.)
-- [PHASE 3] Onboarding with experience fork is a study-modules feature. In the
-  standalone Accelerator, the free calibration ladder IS the onboarding: no fork,
-  no path selection.
-- Post-purchase always returns the user to where they were (`next` param through the
-  MoR webhook flow).
-- Analytics events per the EPIC-15 taxonomy; fire fork-choice and assessment events.
-- Golden transcripts in `prompts/golden/` must be anonymized BEFORE commit: no company
-  names from JDs, no personal data from CVs. When touching those files, verify.
-- Copy tone: direct, second person, no exclamation marks, no em dashes in content
-  prose. Buttons and locks phrase as invitations, never punishments.
+- Next.js App Router, Tailwind v4, TypeScript strict (no `any`), Supabase (auth +
+  Postgres). `?next=` redirects against internal-path allowlist only.
+- NEVER localStorage/sessionStorage for user state: progress, completions,
+  discovered concepts, entitlements live in Supabase. (Sole exception: pre-auth
+  ladder draft in sessionStorage until signup.)
+- UI copy: English only at launch (decided; do not "restore" Italian). Tone:
+  direct, second person, no exclamation marks, no em dashes in content prose.
+  Buttons and locks phrase as invitations, never punishments.
+- Post-purchase returns the user where they were (next param through MoR webhook).
+- Analytics per EPIC-15 taxonomy: visit → signup → ladder → purchase funnel events.
+- Golden transcripts in `prompts/golden/` anonymized BEFORE commit.
 
 ## Before building anything
 
-1. Check the EPIC in `docs/epic-backlog.pdf` — scope, acceptance criteria, and
-   OUT-OF-SCOPE lists are binding. Do not build deferred items ambiently.
-2. If a rule here conflicts with something you infer from the code, this file wins;
-   flag the conflict instead of silently choosing.
-3. If you're about to invent a pattern this file doesn't cover (a new lock state, a
-   new currency sink, a new content format), STOP and ask — those are product
-   decisions, not implementation details.
+1. ROADMAP.md decides what gets built and in what order; NOT-DOING is binding.
+2. If a rule here conflicts with what you infer from the code, THIS FILE WINS —
+   flag the conflict instead of silently choosing. Never edit the rules sections
+   of this file to match code; codebase-facts updates are welcome, rule changes
+   are product decisions.
+3. About to invent a pattern this file doesn't cover (new lock state, new
+   gamification mechanic, new content format, new user-facing section)? STOP and
+   ask. Product decisions are not implementation details.

@@ -209,31 +209,49 @@ function validateWarRoomIncident(
     errors.push("'files' must be a non-empty array");
   }
 
-  // Find the Bug — validate buggyLines exist in file content
+  // Find the Bug — validate zones exist in file content
   const findTheBug = incident.findTheBug as Record<string, unknown> | undefined;
   if (!findTheBug || typeof findTheBug !== "object") {
     errors.push("Missing 'findTheBug'");
   } else {
-    const buggyLines = findTheBug.buggyLines as Array<Record<string, unknown>> | undefined;
-    if (!Array.isArray(buggyLines) || buggyLines.length === 0) {
-      errors.push("findTheBug.buggyLines must be a non-empty array");
+    const zones = findTheBug.zones as Array<Record<string, unknown>> | undefined;
+    if (!Array.isArray(zones) || zones.length === 0) {
+      errors.push("findTheBug.zones must be a non-empty array");
     } else if (Array.isArray(files)) {
-      buggyLines.forEach((bl, i) => {
-        const filePath = bl.file as string;
-        const lines = bl.lines as number[];
+      const validProblemTypes = ["wrong-code", "missing-code"];
+      zones.forEach((zone, i) => {
+        if (!zone.id || typeof zone.id !== "string") {
+          errors.push(`findTheBug.zones[${i}]: missing id`);
+        }
+        const filePath = zone.file as string;
+        const startLine = zone.startLine as number;
+        const endLine = zone.endLine as number;
+        const problemType = zone.problemType as string;
+
+        if (!filePath || typeof filePath !== "string") {
+          errors.push(`findTheBug.zones[${i}]: missing file`);
+        }
+        if (typeof startLine !== "number" || startLine < 1) {
+          errors.push(`findTheBug.zones[${i}]: invalid startLine`);
+        }
+        if (typeof endLine !== "number" || endLine < startLine) {
+          errors.push(`findTheBug.zones[${i}]: invalid endLine (must be >= startLine)`);
+        }
+        if (!validProblemTypes.includes(problemType)) {
+          errors.push(`findTheBug.zones[${i}]: problemType must be "wrong-code" or "missing-code"`);
+        }
+
         const matchingFile = files.find((f) => f.path === filePath);
-        if (!matchingFile) {
-          errors.push(`findTheBug.buggyLines[${i}]: file "${filePath}" not found in files`);
-        } else if (Array.isArray(lines)) {
+        if (matchingFile) {
           const content = matchingFile.content as string;
           const lineCount = content.split("\n").length;
-          lines.forEach((line) => {
-            if (line < 1 || line > lineCount) {
-              errors.push(
-                `findTheBug.buggyLines[${i}]: line ${line} out of range (file has ${lineCount} lines)`
-              );
-            }
-          });
+          if (startLine > lineCount || endLine > lineCount) {
+            errors.push(
+              `findTheBug.zones[${i}]: lines ${startLine}-${endLine} out of range (file has ${lineCount} lines)`
+            );
+          }
+        } else if (filePath) {
+          errors.push(`findTheBug.zones[${i}]: file "${filePath}" not found in files`);
         }
       });
     }
@@ -241,6 +259,16 @@ function validateWarRoomIncident(
     const scoring = findTheBug.scoring as Record<string, unknown> | undefined;
     if (!scoring || typeof scoring !== "object") {
       errors.push("Missing findTheBug.scoring");
+    } else {
+      if (typeof scoring.pointsPerZone !== "number") {
+        errors.push("findTheBug.scoring.pointsPerZone must be a number");
+      }
+      if (typeof scoring.pointsForType !== "number") {
+        errors.push("findTheBug.scoring.pointsForType must be a number");
+      }
+      if (typeof scoring.bonusAllFound !== "number") {
+        errors.push("findTheBug.scoring.bonusAllFound must be a number");
+      }
     }
   }
 

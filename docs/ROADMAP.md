@@ -1,118 +1,152 @@
-# become.dev — ROADMAP (fonte unica delle priorità)
+# become.dev — ROADMAP (single source of priority)
 
-> Questo file è l'UNICA autorità su cosa si costruisce e in che ordine.
-> Il backlog PDF (docs/archive/) resta come riferimento di dettaglio per gli EPIC;
-> se questo file e il PDF divergono, vince questo file.
-> Regola di modifica: le priorità cambiano solo qui, con un commit dedicato.
+> This file is the ONLY authority on what gets built and in what order.
+> The archived backlog PDF stays as EPIC-level detail; where it and this file
+> disagree, this file wins.
+> Change rule: priorities change here, in a dedicated commit. Nowhere else.
 
 ## North star
 
-Prodotto di lancio: **Interview Accelerator** — interview prep per frontend
-mid/senior. Diagnosi (A), giudizio (B), articolazione (C). Early access a prezzo
-a scaglioni. **Standalone "by become.dev", per ora**: app propria, senza Module
-Engine, senza cookies, senza logica di tracce. I moduli di studio esistono solo
-dopo il segnale di ricavo, e a quel punto l'Accelerator si fonde nella piattaforma.
+Launch product: **Interview Accelerator** — interview prep for mid/senior frontend
+engineers, built on simulated real work. Tiered early access. **Standalone "by
+become.dev" for now**: its own app surface, no Module Engine, no cookies, no track
+logic. Study modules exist only after the revenue signal; at that point the
+Accelerator merges into the platform.
 
-**Fondamenta condivise obbligatorie (assicurazione sul merge — non negoziabili):**
-stesso progetto Supabase (gli account di oggi sono gli account della piattaforma di
-domani), stessi design token, stesso schema contenuti (types/content.ts) + validatore,
-stesso repo. Landing dedicata su sottodominio o /interview: un solo brand.
+**Mandatory shared foundations (merge insurance — non-negotiable):** same Supabase
+project (today's accounts are tomorrow's platform accounts), same design tokens,
+same content schema (types/content.ts) + validator, same repo. Dedicated landing on
+a subdomain or /interview: one brand only.
 
-Metrica di ogni fase, una sola:
-- **NOW** → primi 10 acquisti early access
-- **NEXT** → retention settimanale dei paganti (tornano per i nuovi scenari?)
-- **LATER** → si decide coi dati delle prime due
+One metric per phase:
+- **NOW** → first 10 early-access purchases
+- **NEXT** → weekly retention of paying users (do they come back for new scenarios?)
+- **LATER** → decided with the data from the first two
 
 ---
 
-## NOW — Launch slice (4-6 settimane)
+## NOW — Launch slice (4-6 weeks)
 
-Definition of done del lancio: *una persona sconosciuta può pagare, accedere alle
-quattro sezioni piene (assessment, questions, warroom, labs), giocare la scala
-gratis, e ricevere ricevuta e accesso senza il mio intervento.*
+Launch definition of done: *a stranger can pay, reach the four filled sections
+(assessment, questions, warroom, labs), play the ladder for free, and receive
+receipt and access without me touching anything.*
 
-**Sezioni al lancio e riempimento (i "8-10 revisionati" ridistribuiti):**
-| Sezione | Al lancio | Note |
-|---------|-----------|------|
-| assessment/ | Scala di calibrazione (5 pioli) | Gratis: è l'ingresso e l'onboarding |
-| questions/ | 5-6 scenari B+C, di cui 2 teaser gratis | Tradeoff + verbali con rubrica |
-| warroom/ | 2-3 incident in modalità contenuto | Briefing → indagine → post-mortem, senza timer |
-| labs/ | 1 (A2, il memory leak) — fatto benissimo | Costo unitario alto: uno eccellente > tre mediocri |
-| behavioral/ | Coming soon con data sulla roadmap | Apre in NEXT: contenuto economico, perfetto per la cadenza |
-| companies/ | Teaser di una pagina: "prep sulla TUA JD, arriva col simulatore" | Mai guide statiche per azienda |
+**Sections at launch and what fills them (the "8-10 reviewed" redistributed):**
+| Section | At launch | Notes |
+|---------|-----------|-------|
+| assessment/ | Calibration ladder (5 rungs) | Free: it is the entry and the onboarding |
+| questions/ | 5-6 B+C scenarios, 2 of them free teasers | Tradeoffs + verbal drills with rubrics |
+| warroom/ | 2-3 incidents in content mode | Briefing → investigation → post-mortem, no timer |
+| labs/ | 1 (A2, the memory leak) — done excellently | High unit cost: one excellent beats three mediocre |
+| behavioral/ | Coming soon, with a date on the roadmap | Opens in NEXT: cheap content, ideal for the cadence |
+| companies/ | One-page teaser: "prep against YOUR JD, arrives with the simulator" | Never static per-company guides |
 
-Ordine di build (le mattine si dividono: PRIMA contenuto, POI codice — la review
-dei contenuti è il critical path, il codice lo accelera Claude Code):
+Build order (mornings split: content FIRST, code after — content review is the
+critical path; Claude Code accelerates the code, not the review):
 
-| # | Cosa | Note di scope |
-|---|------|---------------|
-| 1 | **Contenuto: 2 scenari/settimana da subito** (mix da mvp-15-scenari.md, distribuiti per sezione come da tabella sopra) | Review umana 100%. Parte OGGI, in parallelo a tutto |
-| 2 | Landing dedicata Accelerator (+ re-copy pre-sale, fix card 04 su become.dev) | "Lock the early-access price". Un solo brand |
-| 3 | Tokens + componenti della slice: Button/Card/Tabs/badge/verbal-timer | Da globals.css; niente lock a tre stati, basta locked/aperto |
-| 4 | Auth (Supabase condiviso) + ?next= | Niente OAuth, niente reset password |
-| 5 | Scenario page standalone: briefing → esercizio → reveal | App propria: NIENTE Module Engine, niente tab anatomy |
-| 5b | Migrare src/data/ allo schema condiviso: types/content.ts + loader + validate-content.ts | PRIMA che il contenuto si accumuli: è una delle 4 fondamenta del merge |
-| 6 | Componenti B/C: SCENARIO choice, fix-choice (diff), verbal a tempo con rubrica | NIENTE cookies, niente hint. Blocco A = contenuto (briefing + repo lab + post-mortem) |
-| 7 | Pagamenti: MoR + entitlement singolo `has_accelerator` + tier + consenso recesso | Ricevute le manda il MoR. Track-level torna coi moduli |
-| 8 | Legale: Impressum, privacy, terms | Obbligatorio dal giorno uno in DE |
-| 9 | Eventi base: visit→signup→ladder→purchase | Solo il funnel, niente dashboard |
-| 10 | Scala di calibrazione gratuita + 2 teaser | La superficie di acquisizione E l'onboarding (niente fork) |
-| 11 | "Riprendi" (lista scenari + continua) | Un link, non una dashboard |
+| # | What | Scope notes |
+|---|------|-------------|
+| 1 | **Content: 2 scenarios/week starting now** (mix from mvp-scenarios.md, distributed per the table above) | 100% human review. Starts TODAY, parallel to everything |
+| 2 | Dedicated Accelerator landing (+ pre-sale re-copy, fix card 04 on become.dev) | "Lock the early-access price". One brand |
+| 3 | Tokens + slice components: Button/Card/Tabs/badge/verbal-timer | From globals.css; no three-state locks, open/locked is enough |
+| 4 | Auth (shared Supabase) + ?next= | No OAuth, no password reset |
+| 5 | Standalone scenario page: briefing → exercise → reveal | Its own app: NO Module Engine, no tab anatomy |
+| 5b | Migrate src/data/ to the shared schema: types/content.ts + loader + validate-content.ts | BEFORE content accumulates: one of the 4 merge foundations |
+| 5c | Introduce `run` and `capabilitySignal` in the schema + Supabase table | Half a day now, two weeks in six months. Every run (incident, scenario) deposits signal even if nothing surfaces at launch |
+| 6 | Judgment + articulation components: SCENARIO choice, fix-choice (diffs), timed verbal with rubric | NO cookies, no hints. Diagnosis family ships as content (briefing + lab repo + post-mortem) |
+| 7 | Payments: MoR + single `has_accelerator` entitlement + tiers + withdrawal consent | Receipts come from the MoR. Track-level entitlements return with modules |
+| 8 | Legal: Impressum, privacy, terms | Mandatory from day one in DE |
+| 9 | Base events: visit → signup → ladder → purchase | Funnel only, no dashboard |
+| 10 | Free calibration ladder + 2 teasers | The acquisition surface AND the onboarding (no fork) |
+| 11 | "Resume" (scenario list + continue) | A link, not a dashboard |
 
-**→ LAUNCH quando il DoD sopra è vero. Non quando "manca solo una cosa".**
+**→ LAUNCH when the DoD above is true. Not when "only one thing is missing".**
 
-## NEXT — La cadenza è il prodotto (mese 1-2 post-lancio)
+## NEXT — Cadence is the product (month 1-2 post-launch)
 
-- +2 scenari/settimana su roadmap pubblica; ogni release = un post
-- Apertura sezione behavioral/ (behavioral TECNICO: 'difendi la migrazione', mai 'tell me about a weakness')
-- Nuovo take-home ogni 2-3 settimane
-- Email di benvenuto + analytics complete (resto di EPIC-15)
-- EPIC-09: quiz engine consolidato (draft persistence, retake)
-- **Mese 2, primo major update: War Room timed runner** (EPIC-16)
-- Prezzo: scatto di tier alla soglia di catalogo dichiarata sulla roadmap
+- +2 scenarios/week on a public roadmap; every release doubles as a post
+- Open behavioral/ (TECHNICAL behavioral: "defend the migration", never "tell me
+  your weakness")
+- Evaluation-engine grafts (small, high value): confidence calibration as a signal,
+  readiness trend alongside the verdict, memory of past debriefs across sessions,
+  gap → existing incident routing
+- **War Room v2 — Confidence arc** (the retention feature, in this order):
+  1. Flag/evidence questions in the schema: 2-3 exact answers per incident
+     obtainable ONLY by using the materials (commit hash from the terminal, counts
+     from the profile). Closed format, deterministic validation.
+  2. Cold case mode: every solved incident unlocks a challenge version (briefing +
+     flags only, no guided phases). Same content, different rendering — spaced
+     retrieval disguised as a challenge.
+  3. Live broken deployments: the buggy build actually deployed and running
+     (incidents.become.dev/{slug}) — the user opens it with THEIR DevTools. The
+     broken page is public (marketing teaser); diagnosis and post-mortem stay paid.
+  4. Visible pressure arc per incident: Guided ✓ · Cold case · Timed (month-2
+     runner) · Defense (EPIC-17). Replaying is climbing.
+  5. Story bank on the dashboard: the tellingTheStory of completed incidents,
+     "You own N debugging stories" + the invitation to map the structure onto their
+     own real bugs.
+  6. Light series (Memory, Async) once incidents reach 5-6: curation, not
+     prerequisites.
+- New take-home every 2-3 weeks
+- Welcome email + full analytics (rest of EPIC-15)
+- EPIC-09: quiz engine hardened (draft persistence, retake)
+- **Month 2, first major update: War Room timed runner** (EPIC-16)
+- Pricing: tier step at the catalog threshold announced on the roadmap
 
-## LATER — Solo dopo il segnale (post primi 10 acquisti + retention)
+## LATER — Only after the signal (post first 10 purchases + retention)
 
-- **EPIC-17 Loop Simulator** (premium AI runtime) — quando i ricavi coprono i
-  costi API per sessione. Prompt server-side, evaluator separato, budget/sessione,
-  gap-coach → moduli remediation personali
-- Moduli di studio: Foundations GRATIS come acquisizione, poi Professional/Advanced
-- **Merge dell'Accelerator nella piattaforma** — trigger: il ritorno dei moduli, non prima.
-  Stessa auth/token/schema per costruzione → il merge è un cambio di navigazione,
-  non una migrazione. L'entitlement `has_accelerator` diventa una traccia
-- EPIC-05/06 completi (onboarding con fork, dashboard piena), EPIC-04 Catalog,
-  EPIC-10 Field Notes, EPIC-12 editor in-browser
-- IP-02 (senior/staff tier) dopo l'Advanced track
+- **EPIC-17 Loop Simulator** (premium AI runtime) — when revenue covers per-session
+  API costs. Server-side prompts, separate evaluator, per-session budget, gap-coach
+  → personal remediation modules
+- Study modules: Foundations FREE as acquisition, then Professional/Advanced
+- **Merging the Accelerator into the platform** — trigger: the return of modules,
+  not before. Same auth/tokens/schema by construction → the merge is a navigation
+  change, not a migration. The `has_accelerator` entitlement becomes a track
+- Full EPIC-05/06 (onboarding with fork, full dashboard), EPIC-04 Catalog,
+  EPIC-10 Field Notes, EPIC-12 in-browser editor
+- IP-02 (senior/staff tier) after the Advanced track
+- **Growth-OS hypothesis** (re-examine AFTER the first 10 purchases, with data):
+  the product as a continuous growth environment rather than interview prep — living
+  profile, additional modes (code review, architecture, mentor), knowledge graph,
+  light subscription. Three preconditions to reopen it, all of them: (1) the
+  one-time sells, (2) there is enough catalog to feed a weekly habit, (3) run data
+  shows spontaneous return after the interview. Architecture is already compatible
+  (engine + run + profile); reopening is a scope decision, not a refactor
 
-## NOT DOING — deciso, non riaprire senza nuovi dati
+## NOT DOING — decided; do not reopen without new data
 
-- ❌ Moduli di studio prima del segnale di ricavo (nemmeno "in parallelo coi subagent":
-  il collo di bottiglia è la review umana, non la scrittura)
-- ❌ Big-bang release; drip artificiale di contenuto già pronto
-- ❌ Simulatore AI come feature di lancio
-- ❌ Cookie che gateano progressione o comprano sessioni AI
-- ❌ Stripe raw; take-home generati on-demand dagli utenti; voice interviewer
-- ❌ Cookies/gamification nell'Accelerator standalone (tornano con la piattaforma di studio)
-- ❌ Dominio o brand separato per l'Accelerator: è "by become.dev", l'audience compone
-- ❌ Contenuti in italiano al lancio (UI bilingue ok, scenari SOLO EN: la review è il collo di bottiglia e il mercato fa i colloqui in inglese)
-- ❌ Guide statiche per azienda in companies/: la forma giusta è la prep JD-driven, col simulatore
-- ❌ Nuovi documenti di pianificazione: le priorità vivono QUI e basta
+- Study modules before the revenue signal (not even "in parallel with subagents":
+  the bottleneck is human review, not writing)
+- Big-bang release; artificial drip of content that is already finished
+- AI simulator as a launch feature
+- Cookies gating progression or buying AI sessions
+- Raw Stripe; user-generated on-demand take-homes; voice interviewer
+- Cookies/gamification in the standalone Accelerator (they return with the study
+  platform)
+- Separate domain or brand for the Accelerator: it is "by become.dev", the audience
+  compounds
+- Italian content at launch (bilingual UI acceptable; scenarios EN ONLY — review is
+  the bottleneck and the market interviews in English)
+- Static per-company guides in companies/: the right form is JD-driven prep, with
+  the simulator
+- New planning documents: priorities live HERE and nowhere else
 
-## Ritmo operativo settimanale
+## Weekly operating rhythm
 
-- Mattine: prima ora contenuto (scrittura/review scenari), poi build
-- 1 post tecnico/settimana (content-backlog personale), sempre — alimenta prodotto,
-  ricerca lavoro e contracting insieme
-- Venerdì: 15 min — questo file è ancora vero? Un commit se no
+- Mornings: first hour content (writing/reviewing scenarios), then build
+- 1 technical post/week (personal content backlog), always — it feeds the product,
+  the job search and the contracting lane at once
+- Friday: 15 minutes — is this file still true? A commit if not
 
-## Mappa dei documenti (autorità)
+## Document map (authority)
 
-| File | Classe | Autorità su |
-|------|--------|-------------|
-| **docs/ROADMAP.md (questo)** | ATTIVO | Priorità, ordine, scope. Vince su tutto |
-| CLAUDE.md | ATTIVO | Regole di prodotto e convenzioni per Claude Code |
-| docs/specs/mvp-15-scenari.md | ATTIVO | Spec dei contenuti Accelerator |
-| app/globals.css · types/content.ts · validate-content.ts | ATTIVO | Token, schema, gate |
-| prompts/ | ATTIVO | Toolchain di authoring, futuro runtime |
-| docs/archive/platform-plan.md | ARCHIVIO | Il "perché" della piattaforma Phase 3 (economia cookie, Option B, moduli). Non governa lo standalone |
-| docs/archive/epic-backlog-v1.5.pdf | ARCHIVIO | Dettaglio storico EPIC. Idem |
+| File | Class | Authority over |
+|------|-------|----------------|
+| **docs/ROADMAP.md (this)** | ACTIVE | Priorities, order, scope. Wins over everything |
+| CLAUDE.md | ACTIVE | Product rules and conventions for Claude Code |
+| docs/specs/mvp-scenarios.md | ACTIVE | Accelerator content spec |
+| docs/specs/content-quality-bar.md | ACTIVE | Shared quality standard for authoring |
+| app/globals.css · types/content.ts · validate-content.ts | ACTIVE | Tokens, schema, gate |
+| prompts/ · .claude/agents/ | ACTIVE | Authoring toolchain, future runtime |
+| docs/archive/platform-plan.md | ARCHIVE | The "why" of the Phase 3 platform (cookie economy, Option B, modules). Does not govern the standalone |
+| docs/archive/epic-backlog-v1.5.pdf | ARCHIVE | Historical EPIC detail. Same |

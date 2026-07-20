@@ -209,6 +209,17 @@ export interface IncidentFile {
 export interface GitHistory {
   commits: GitCommit[];
   blame: string;
+  blameData?: BlameData; // Structured blame for interactive display
+}
+
+export interface BlameData {
+  [filePath: string]: BlameLineInfo[];
+}
+
+export interface BlameLineInfo {
+  hash: string;
+  author: string;
+  date: string;
 }
 
 export interface GitCommit {
@@ -220,18 +231,24 @@ export interface GitCommit {
   isCulprit?: boolean;
 }
 
+export type ProblemType = "wrong-code" | "missing-code";
+
 export interface FindTheBugPhase {
-  buggyLines: BuggyLineSet[];
+  zones: BuggyZone[];
   scoring: {
-    pointsPerCorrectLine: number;
-    penaltyPerWrongLine: number;
+    pointsPerZone: number;
+    pointsForType: number;
     bonusAllFound: number;
   };
 }
 
-export interface BuggyLineSet {
+export interface BuggyZone {
+  id: string;
   file: string;
-  lines: number[];
+  startLine: number;
+  endLine: number;
+  problemType: ProblemType;
+  hint?: string; // Shown after finding the zone, before classifying
 }
 
 export interface RootCausePhase {

@@ -177,50 +177,204 @@ function TerminalOutput({
   return (
     <pre className="whitespace-pre-wrap text-sm leading-relaxed">
       {lines.map((line, i) => {
-        let className = "text-text-secondary";
-
+        // Diff output highlighting
         if (type === "diff") {
-          if (line.startsWith("+") && !line.startsWith("+++")) {
-            className = "text-success";
-          } else if (line.startsWith("-") && !line.startsWith("---")) {
-            className = "text-danger";
-          } else if (line.startsWith("@@")) {
-            className = "text-info";
-          } else if (line.startsWith("diff ") || line.startsWith("commit ") || line.startsWith("Author:") || line.startsWith("Date:")) {
-            className = "text-warning";
-          } else if (line.startsWith("    ")) {
-            className = "text-text-primary";
-          }
-        } else if (type === "log") {
-          const hashMatch = line.match(/^([a-f0-9]{7})\s/);
-          if (hashMatch) {
-            return (
-              <div key={i}>
-                <span className="text-warning">{hashMatch[1]}</span>
-                <span className="text-text-primary">{line.slice(7)}</span>
-              </div>
-            );
-          }
-        } else if (type === "blame") {
-          const blameMatch = line.match(/^([a-f0-9]{7})\s+\(([^)]+)\)\s*(\d+):\s*(.*)/);
-          if (blameMatch) {
-            return (
-              <div key={i} className="flex">
-                <span className="text-warning">{blameMatch[1]}</span>
-                <span className="text-text-tertiary mx-1">({blameMatch[2]})</span>
-                <span className="text-text-tertiary w-10 text-right">{blameMatch[3]}:</span>
-                <span className="text-text-primary ml-2">{blameMatch[4]}</span>
-              </div>
-            );
-          }
+          return <DiffLine key={i} line={line} />;
         }
 
+        // Git log output highlighting
+        if (type === "log") {
+          return <LogLine key={i} line={line} />;
+        }
+
+        // Git blame output highlighting
+        if (type === "blame") {
+          return <BlameLine key={i} line={line} />;
+        }
+
+        // Default plain output
         return (
-          <div key={i} className={className}>
+          <div key={i} className="text-text-secondary">
             {line || " "}
           </div>
         );
       })}
     </pre>
+  );
+}
+
+function DiffLine({ line }: { line: string }) {
+  // Added lines
+  if (line.startsWith("+") && !line.startsWith("+++")) {
+    return (
+      <div className="bg-success/10">
+        <span className="text-success">{line}</span>
+      </div>
+    );
+  }
+  // Removed lines
+  if (line.startsWith("-") && !line.startsWith("---")) {
+    return (
+      <div className="bg-danger/10">
+        <span className="text-danger">{line}</span>
+      </div>
+    );
+  }
+  // Hunk header
+  if (line.startsWith("@@")) {
+    return (
+      <div className="text-info font-medium">{line}</div>
+    );
+  }
+  // File header (diff --git, +++, ---)
+  if (line.startsWith("diff ") || line.startsWith("+++") || line.startsWith("---")) {
+    return (
+      <div className="text-text-tertiary">{line}</div>
+    );
+  }
+  // Commit metadata
+  if (line.startsWith("commit ")) {
+    return (
+      <div>
+        <span className="text-warning font-medium">commit </span>
+        <span className="text-warning">{line.slice(7)}</span>
+      </div>
+    );
+  }
+  if (line.startsWith("Author:")) {
+    return (
+      <div>
+        <span className="text-text-tertiary">Author: </span>
+        <span className="text-text-secondary">{line.slice(8)}</span>
+      </div>
+    );
+  }
+  if (line.startsWith("Date:")) {
+    return (
+      <div>
+        <span className="text-text-tertiary">Date:   </span>
+        <span className="text-text-secondary">{line.slice(8)}</span>
+      </div>
+    );
+  }
+  // Commit message (indented)
+  if (line.startsWith("    ")) {
+    return <div className="text-text-primary">{line}</div>;
+  }
+  // Context lines
+  return <div className="text-text-secondary">{line || " "}</div>;
+}
+
+function LogLine({ line }: { line: string }) {
+  // Format: "hash message (author, date)"
+  const hashMatch = line.match(/^([a-f0-9]{7})\s+(.+?)\s+\(([^,]+),\s*([^)]+)\)$/);
+  if (hashMatch) {
+    return (
+      <div>
+        <span className="text-warning font-medium">{hashMatch[1]}</span>
+        <span className="text-text-primary"> {hashMatch[2]} </span>
+        <span className="text-text-tertiary">(</span>
+        <span className="text-info">{hashMatch[3]}</span>
+        <span className="text-text-tertiary">, </span>
+        <span className="text-text-tertiary">{hashMatch[4]}</span>
+        <span className="text-text-tertiary">)</span>
+      </div>
+    );
+  }
+  // Simple format: "hash message"
+  const simpleMatch = line.match(/^([a-f0-9]{7})\s+(.+)$/);
+  if (simpleMatch) {
+    return (
+      <div>
+        <span className="text-warning font-medium">{simpleMatch[1]}</span>
+        <span className="text-text-primary"> {simpleMatch[2]}</span>
+      </div>
+    );
+  }
+  return <div className="text-text-secondary">{line || " "}</div>;
+}
+
+function BlameLine({ line }: { line: string }) {
+  // File header (e.g., "src/components/Dashboard.tsx")
+  if (line.match(/^src\//) || line.match(/^[a-zA-Z].*\.(tsx?|jsx?|ts|js)$/)) {
+    return (
+      <div className="text-info font-medium mt-2 first:mt-0">{line}</div>
+    );
+  }
+  // Separator line
+  if (line.match(/^[─]+$/)) {
+    return <div className="text-text-tertiary/30">{line}</div>;
+  }
+  // Blame line format: "hash  author  date  line│ code"
+  // New format: "f3d8a2b  S. Chen     7 days ago    1│ import..."
+  const blameMatch = line.match(/^([a-f0-9]{7})\s+(\S+\.?\s?\S*)\s+(\d+\s*\w+\s*ago)\s+(\d+)│(.*)$/);
+  if (blameMatch) {
+    const [, hash, author, date, lineNum, code] = blameMatch;
+    const isRecent = date.match(/^[1-9]\s*d/) || date.match(/^[1-9]\s*days?\s*ago$/);
+    return (
+      <div className="flex">
+        <span className={`w-16 shrink-0 ${isRecent ? "text-warning font-medium" : "text-text-tertiary"}`}>
+          {hash}
+        </span>
+        <span className={`w-24 shrink-0 truncate ${isRecent ? "text-warning/80" : "text-text-tertiary"}`}>
+          {author}
+        </span>
+        <span className={`w-24 shrink-0 ${isRecent ? "text-warning/80" : "text-text-tertiary"}`}>
+          {date}
+        </span>
+        <span className="w-8 shrink-0 text-right text-text-tertiary">{lineNum}</span>
+        <span className="text-text-tertiary mx-1">│</span>
+        <CodeHighlight code={code} />
+      </div>
+    );
+  }
+  // Fallback for other formats
+  return <div className="text-text-secondary">{line || " "}</div>;
+}
+
+function CodeHighlight({ code }: { code: string }) {
+  // Simple syntax highlighting for common patterns
+  const highlighted = code
+    // Keywords
+    .replace(
+      /\b(import|export|from|const|let|var|function|return|if|else|for|while|class|interface|type|extends|implements|new|this|async|await|try|catch|throw|typeof|instanceof)\b/g,
+      '<span class="text-purple-400">$1</span>'
+    )
+    // Strings
+    .replace(
+      /(["'`])(?:(?!\1)[^\\]|\\.)*?\1/g,
+      '<span class="text-green-400">$&</span>'
+    )
+    // Numbers
+    .replace(
+      /\b(\d+)\b/g,
+      '<span class="text-orange-400">$1</span>'
+    )
+    // Comments
+    .replace(
+      /(\/\/.*$)/g,
+      '<span class="text-text-tertiary italic">$1</span>'
+    )
+    // JSX/HTML tags
+    .replace(
+      /(&lt;\/?[a-zA-Z][a-zA-Z0-9]*)/g,
+      '<span class="text-red-400">$1</span>'
+    )
+    // Function calls
+    .replace(
+      /\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/g,
+      '<span class="text-blue-400">$1</span>('
+    )
+    // React hooks
+    .replace(
+      /\b(use[A-Z][a-zA-Z]*)\b/g,
+      '<span class="text-cyan-400">$1</span>'
+    );
+
+  return (
+    <span
+      className="text-text-primary"
+      dangerouslySetInnerHTML={{ __html: highlighted || " " }}
+    />
   );
 }

@@ -4,11 +4,26 @@ import { createClient } from "@/lib/supabase/server";
 
 const DEV_MODE = process.env.NODE_ENV === "development";
 
+/**
+ * A single flagged line during the Silent Hunter investigation phase.
+ */
+export interface FlaggedLine {
+  file: string;
+  lineNumber: number;
+}
+
+/**
+ * Incident completion record — Silent Hunter & Detective system.
+ * Tracks diagnostic accuracy, time, and the lines the user flagged during investigation.
+ * No arcade-style scores or stars.
+ */
 export interface IncidentCompletion {
   incidentId: string;
   completedAt: string;
-  score: number;
-  stars: number;
+  durationSeconds: number;       // Total seconds from Hunt start to Fix submission
+  firstTryDiagnose: boolean;     // True if correct root cause on attempt #1
+  firstTryFix: boolean;          // True if correct patch on attempt #1
+  flaggedLines: FlaggedLine[];   // The exact lines flagged by the user during investigation
 }
 
 // In-memory fallback for development only — resets on server restart
@@ -38,30 +53,37 @@ export async function getCompletedIncidents(): Promise<IncidentCompletion[]> {
   }
 }
 
-export async function markIncidentComplete(
-  incidentId: string,
-  score: number,
-  stars: number
+/**
+ * Determines if `newRun` is objectively better than `existingRun`.
+ * Priority: accuracy first (both correct > one correct > none correct), then speed.
+ */
+function isRunBetter(newRun: IncidentCompletion, existingRun: IncidentCompletion): boolean {
+  const newAccuracyScore = (newRun.firstTryDiagnose ? 1 : 0) + (newRun.firstTryFix ? 1 : 0);
+  const existingAccuracyScore = (existingRun.firstTryDiagnose ? 1 : 0) + (existingRun.firstTryFix ? 1 : 0);
+
+  // Higher accuracy wins
+  if (newAccuracyScore > existingAccuracyScore) return true;
+  if (newAccuracyScore < existingAccuracyScore) return false;
+
+  // Same accuracy: faster time wins
+  return newRun.durationSeconds < existingRun.durationSeconds;
+}
+
+export async function saveIncidentCompletion(
+  completion: IncidentCompletion
 ): Promise<void> {
   const current = await getCompletedIncidents();
 
-  // Check if already completed — update if better score
-  const existingIndex = current.findIndex((c) => c.incidentId === incidentId);
-  const completion: IncidentCompletion = {
-    incidentId,
-    completedAt: new Date().toISOString(),
-    score,
-    stars,
-  };
+  // Check if already completed — only overwrite if objectively better
+  const existingIndex = current.findIndex((c) => c.incidentId === completion.incidentId);
 
   let updated: IncidentCompletion[];
   if (existingIndex >= 0) {
-    // Only update if new score is better
-    if (score > current[existingIndex].score) {
+    if (isRunBetter(completion, current[existingIndex])) {
       updated = [...current];
       updated[existingIndex] = completion;
     } else {
-      return; // No update needed
+      return; // Existing run is better or equal, no update needed
     }
   } else {
     updated = [...current, completion];
