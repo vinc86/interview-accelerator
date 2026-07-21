@@ -1,17 +1,12 @@
 {
   "scenarios": [],
-  "calibration": [],
-  "warroom": [
+  "calibration": [
     {
-      "id": "memory-leak-react",
-      "slug": "the-leaking-dashboard",
-      "title": "The Leaking Dashboard",
-      "summary": "A React dashboard's memory usage grows unbounded over time. Users report the tab crashes after a few hours.",
-      "level": "senior",
-      "durationMin": 25,
-      "tech": ["react", "memory", "state-management"],
-      "free": false
-    },
+      "id": "calibration-ladder",
+      "title": "Calibration Ladder"
+    }
+  ],
+  "warroom": [
     {
       "id": "race-condition-search",
       "slug": "the-flickering-search",
@@ -19,9 +14,41 @@
       "summary": "Users report that search results briefly show correct matches, then suddenly change to display wrong or outdated results.",
       "level": "mid",
       "durationMin": 18,
-      "tech": ["react", "data-fetching", "network"],
+      "tech": [
+        "react",
+        "data-fetching",
+        "network"
+      ],
+      "free": false
+    },
+    {
+      "id": "memory-leak-react",
+      "slug": "the-leaking-dashboard",
+      "title": "The Leaking Dashboard",
+      "summary": "A React dashboard's memory usage grows unbounded over time. Users report the tab crashes after a few hours.",
+      "level": "senior",
+      "durationMin": 25,
+      "tech": [
+        "react",
+        "memory",
+        "state-management"
+      ],
+      "free": false
+    },
+    {
+      "id": "race-condition-optimistic-ui",
+      "slug": "the-phantom-order",
+      "title": "The Phantom Order",
+      "summary": "A checkout page loses quantity updates. Users click + twice but only get +1, and sometimes the number reverts moments later.",
+      "level": "senior",
+      "durationMin": 20,
+      "tech": [
+        "react",
+        "state-management",
+        "data-fetching"
+      ],
       "free": false
     }
   ],
-  "lastUpdated": "2026-07-16T00:00:00.000Z"
+  "lastUpdated": "2026-07-21T11:47:23.246Z"
 }
