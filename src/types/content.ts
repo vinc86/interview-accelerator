@@ -192,6 +192,8 @@ export interface WarRoomIncident {
   createdAt: string;
   updatedAt: string;
 
+  patternId: string; // Stable slug for the pattern card (e.g. "subscription-without-teardown")
+
   briefing: IncidentBriefing;
   hypothesis: HypothesisPhase;
   files: IncidentFile[];
@@ -421,6 +423,24 @@ export interface WarRoomIncidentPreview {
   durationMin: number;
   tech: TechTag[];
   free: boolean;
+  patternId: string;
+}
+
+// ============================================================================
+// Patterns — derived from completed incidents, never curated separately
+// ============================================================================
+
+export interface Pattern {
+  id: string; // Same as incident.patternId
+  name: string; // Extracted from postMortem.pattern (first sentence or bold text)
+  description: string; // Full postMortem.pattern text
+  tech: TechTag[];
+  level: ContentLevel;
+  sourceIncident: {
+    id: string;
+    slug: string;
+    title: string;
+  };
 }
 
 export interface UserProgress {
@@ -472,6 +492,7 @@ export interface ContentIndex {
     durationMin: number;
     tech: TechTag[];
     free: boolean;
+    patternId: string;
   }[];
   lastUpdated: string;
 }

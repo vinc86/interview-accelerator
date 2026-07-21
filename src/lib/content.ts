@@ -8,6 +8,7 @@ import type {
   ContentFamily,
   WarRoomIncident,
   WarRoomIncidentPreview,
+  Pattern,
 } from "@/types/content";
 
 const CONTENT_DIR = join(process.cwd(), "content");
@@ -165,6 +166,7 @@ export async function getIncident(
       durationMin: incident.durationMin,
       tech: incident.tech,
       free: incident.free,
+      patternId: incident.patternId,
     } satisfies WarRoomIncidentPreview;
   }
 
@@ -318,6 +320,7 @@ export async function rebuildContentIndex(): Promise<ContentIndex> {
         durationMin: incident.durationMin,
         tech: incident.tech,
         free: incident.free,
+        patternId: incident.patternId,
       });
     }
   } catch {
@@ -332,4 +335,97 @@ export async function rebuildContentIndex(): Promise<ContentIndex> {
     warroom,
     lastUpdated: new Date().toISOString(),
   };
+}
+
+// ============================================================================
+// Patterns — derived from completed incidents
+// ============================================================================
+
+/**
+ * Extracts the pattern name from postMortem.pattern text.
+ * Looks for bold text (**name**) first, then falls back to first sentence.
+ */
+function extractPatternName(patternText: string): string {
+  const boldMatch = patternText.match(/\*\*([^*]+)\*\*/);
+  if (boldMatch) {
+    return boldMatch[1].trim();
+  }
+  const firstSentence = patternText.split(/[.!?]/)[0];
+  return firstSentence.replace(/^This is (a|an) /, "").trim();
+}
+
+/**
+ * Lists patterns derived from completed incidents.
+ * Returns only patterns for incidents the user has completed.
+ */
+export async function listPatterns(
+  completedIncidentIds: string[]
+): Promise<Pattern[]> {
+  if (completedIncidentIds.length === 0) return [];
+
+  const patterns: Pattern[] = [];
+  const seenPatternIds = new Set<string>();
+
+  try {
+    const warroomFiles = await readdir(join(CONTENT_DIR, "warroom"));
+    for (const file of warroomFiles) {
+      if (!file.endsWith(".json")) continue;
+
+      const incident = await loadJsonFile<WarRoomIncident>(
+        join(CONTENT_DIR, "warroom", file)
+      );
+
+      if (!completedIncidentIds.includes(incident.id)) continue;
+      if (seenPatternIds.has(incident.patternId)) continue;
+
+      seenPatternIds.add(incident.patternId);
+
+      patterns.push({
+        id: incident.patternId,
+        name: extractPatternName(incident.postMortem.pattern),
+        description: incident.postMortem.pattern,
+        tech: incident.tech,
+        level: incident.level,
+        sourceIncident: {
+          id: incident.id,
+          slug: incident.slug,
+          title: incident.title,
+        },
+      });
+    }
+  } catch {
+    // No warroom directory yet
+  }
+
+  return patterns;
+}
+
+/**
+ * Returns the count of patterns that would unlock from remaining incidents.
+ */
+export async function countLockedPatterns(
+  completedIncidentIds: string[]
+): Promise<number> {
+  const completedPatternIds = new Set<string>();
+  const allPatternIds = new Set<string>();
+
+  try {
+    const warroomFiles = await readdir(join(CONTENT_DIR, "warroom"));
+    for (const file of warroomFiles) {
+      if (!file.endsWith(".json")) continue;
+
+      const incident = await loadJsonFile<WarRoomIncident>(
+        join(CONTENT_DIR, "warroom", file)
+      );
+
+      allPatternIds.add(incident.patternId);
+      if (completedIncidentIds.includes(incident.id)) {
+        completedPatternIds.add(incident.patternId);
+      }
+    }
+  } catch {
+    // No warroom directory yet
+  }
+
+  return allPatternIds.size - completedPatternIds.size;
 }

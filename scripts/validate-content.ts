@@ -170,6 +170,13 @@ function validateWarRoomIncident(
     errors.push("'free' must be a boolean");
   }
 
+  // patternId — required for pattern deck derivation
+  if (!incident.patternId || typeof incident.patternId !== "string") {
+    errors.push("Missing 'patternId' — required for pattern card derivation (e.g. 'subscription-without-teardown')");
+  } else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(incident.patternId as string)) {
+    errors.push("'patternId' must be a kebab-case slug (e.g. 'subscription-without-teardown')");
+  }
+
   // Tech tags — validate enum, count, and blocklist
   if (!Array.isArray(incident.tech)) {
     errors.push("Missing or invalid 'tech' array");

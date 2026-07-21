@@ -11,6 +11,8 @@
   "createdAt": "2026-07-16",
   "updatedAt": "2026-07-16",
 
+  "patternId": "stale-response-overwrite",
+
   "briefing": {
     "severity": "medium",
     "reportedBy": "Product Manager",

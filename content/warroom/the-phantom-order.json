@@ -11,6 +11,8 @@
   "createdAt": "2026-07-21",
   "updatedAt": "2026-07-21",
 
+  "patternId": "stale-closure-async-handler",
+
   "briefing": {
     "severity": "high",
     "reportedBy": "Support",
