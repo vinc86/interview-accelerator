@@ -5,14 +5,80 @@ import { getUserEntitlements } from "@/lib/auth";
 import { isDevMode } from "@/lib/dev-auth";
 import { listIncidents } from "@/lib/content";
 import { getCompletedIncidents, type IncidentCompletion } from "@/lib/incident-progress";
-import type { WarRoomIncidentPreview } from "@/types/content";
+import type { WarRoomIncidentPreview, ContentLevel, TechTag } from "@/types/content";
 
 export const metadata = {
   title: "War Room — become.dev",
   description: "Production incidents to diagnose. Briefings, investigation, post-mortems.",
 };
 
-export default async function WarRoomPage() {
+const VALID_LEVELS: ContentLevel[] = ["mid", "senior", "staff"];
+const VALID_TECH: TechTag[] = [
+  "html", "css", "javascript", "typescript", "react", "nextjs",
+  "state-management", "data-fetching", "performance", "memory", "rendering",
+  "accessibility", "browser-apis", "network", "caching", "ssr-hydration",
+  "forms", "animation", "security", "testing", "build-tooling", "git",
+  "ci-cd", "workflows", "architecture", "design-systems", "observability",
+  "error-handling", "i18n",
+];
+
+interface FilterParams {
+  level?: ContentLevel;
+  tech?: TechTag;
+  free?: boolean;
+}
+
+function parseFilters(searchParams: Record<string, string | string[] | undefined>): FilterParams {
+  const levelParam = typeof searchParams.level === "string" ? searchParams.level : undefined;
+  const techParam = typeof searchParams.tech === "string" ? searchParams.tech : undefined;
+  const freeParam = typeof searchParams.free === "string" ? searchParams.free : undefined;
+
+  return {
+    level: levelParam && VALID_LEVELS.includes(levelParam as ContentLevel)
+      ? (levelParam as ContentLevel)
+      : undefined,
+    tech: techParam && VALID_TECH.includes(techParam as TechTag)
+      ? (techParam as TechTag)
+      : undefined,
+    free: freeParam === "true" ? true : freeParam === "false" ? false : undefined,
+  };
+}
+
+function filterIncidents(
+  incidents: WarRoomIncidentPreview[],
+  filters: FilterParams
+): WarRoomIncidentPreview[] {
+  return incidents.filter((i) => {
+    if (filters.level && i.level !== filters.level) return false;
+    if (filters.tech && !i.tech.includes(filters.tech)) return false;
+    if (filters.free !== undefined && i.free !== filters.free) return false;
+    return true;
+  });
+}
+
+function buildFilterUrl(
+  current: FilterParams,
+  key: keyof FilterParams,
+  value: string | boolean | undefined
+): string {
+  const params = new URLSearchParams();
+  const next = { ...current, [key]: value };
+
+  if (next.level) params.set("level", next.level);
+  if (next.tech) params.set("tech", next.tech);
+  if (next.free !== undefined) params.set("free", String(next.free));
+
+  const qs = params.toString();
+  return qs ? `/warroom?${qs}` : "/warroom";
+}
+
+export default async function WarRoomPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const resolvedParams = await searchParams;
+  const filters = parseFilters(resolvedParams);
   const supabase = await createClient();
   const {
     data: { user },
@@ -23,7 +89,7 @@ export default async function WarRoomPage() {
     : { hasAccelerator: false };
   const hasAccess = entitlements.hasAccelerator;
 
-  const [incidents, completedIncidents] = await Promise.all([
+  const [allIncidents, completedIncidents] = await Promise.all([
     listIncidents(hasAccess),
     getCompletedIncidents(),
   ]);
@@ -31,6 +97,26 @@ export default async function WarRoomPage() {
   const completionMap = new Map(
     completedIncidents.map((c) => [c.incidentId, c])
   );
+
+  // Apply filters
+  const incidents = filterIncidents(allIncidents, filters);
+
+  // Compute facet counts from ALL incidents (not filtered)
+  const levelCounts = VALID_LEVELS.reduce((acc, lvl) => {
+    acc[lvl] = allIncidents.filter((i) => i.level === lvl).length;
+    return acc;
+  }, {} as Record<ContentLevel, number>);
+
+  const techInUse = [...new Set(allIncidents.flatMap((i) => i.tech))].sort();
+  const techCounts = techInUse.reduce((acc, t) => {
+    acc[t] = allIncidents.filter((i) => i.tech.includes(t)).length;
+    return acc;
+  }, {} as Record<string, number>);
+
+  const freeCounts = {
+    true: allIncidents.filter((i) => i.free).length,
+    false: allIncidents.filter((i) => !i.free).length,
+  };
 
   const totalCompleted = completedIncidents.length;
   const firstTryDiagnoseCount = completedIncidents.filter((c) => c.firstTryDiagnose).length;
@@ -89,6 +175,101 @@ export default async function WarRoomPage() {
         </div>
       )}
 
+      {/* Filters */}
+      <div className="mb-8 flex flex-wrap gap-6" role="group" aria-label="Filter incidents">
+        {/* Level filter */}
+        <fieldset className="flex flex-wrap items-center gap-2">
+          <legend className="sr-only">Filter by level</legend>
+          <span className="text-sm text-text-tertiary">Level:</span>
+          <Link
+            href={buildFilterUrl(filters, "level", undefined)}
+            className={`rounded-full px-3 py-1 text-sm transition-colors ${
+              !filters.level
+                ? "bg-primary-soft text-primary-text"
+                : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
+            }`}
+            aria-current={!filters.level ? "true" : undefined}
+          >
+            All
+          </Link>
+          {VALID_LEVELS.filter((lvl) => levelCounts[lvl] > 0).map((lvl) => (
+            <Link
+              key={lvl}
+              href={buildFilterUrl(filters, "level", filters.level === lvl ? undefined : lvl)}
+              className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                filters.level === lvl
+                  ? "bg-primary-soft text-primary-text"
+                  : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
+              }`}
+              aria-current={filters.level === lvl ? "true" : undefined}
+            >
+              {lvl} ({levelCounts[lvl]})
+            </Link>
+          ))}
+        </fieldset>
+
+        {/* Tech filter */}
+        <fieldset className="flex flex-wrap items-center gap-2">
+          <legend className="sr-only">Filter by technology</legend>
+          <span className="text-sm text-text-tertiary">Tech:</span>
+          <Link
+            href={buildFilterUrl(filters, "tech", undefined)}
+            className={`rounded-full px-3 py-1 text-sm transition-colors ${
+              !filters.tech
+                ? "bg-primary-soft text-primary-text"
+                : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
+            }`}
+            aria-current={!filters.tech ? "true" : undefined}
+          >
+            All
+          </Link>
+          {techInUse.map((t) => (
+            <Link
+              key={t}
+              href={buildFilterUrl(filters, "tech", filters.tech === t ? undefined : t)}
+              className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                filters.tech === t
+                  ? "bg-primary-soft text-primary-text"
+                  : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
+              }`}
+              aria-current={filters.tech === t ? "true" : undefined}
+            >
+              {t} ({techCounts[t]})
+            </Link>
+          ))}
+        </fieldset>
+
+        {/* Free filter */}
+        {freeCounts.true > 0 && (
+          <fieldset className="flex flex-wrap items-center gap-2">
+            <legend className="sr-only">Filter by access</legend>
+            <span className="text-sm text-text-tertiary">Access:</span>
+            <Link
+              href={buildFilterUrl(filters, "free", undefined)}
+              className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                filters.free === undefined
+                  ? "bg-primary-soft text-primary-text"
+                  : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
+              }`}
+              aria-current={filters.free === undefined ? "true" : undefined}
+            >
+              All
+            </Link>
+            <Link
+              href={buildFilterUrl(filters, "free", filters.free === true ? undefined : true)}
+              className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                filters.free === true
+                  ? "bg-primary-soft text-primary-text"
+                  : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
+              }`}
+              aria-current={filters.free === true ? "true" : undefined}
+            >
+              Free ({freeCounts.true})
+            </Link>
+          </fieldset>
+        )}
+      </div>
+
       {/* Incidents */}
       {incidents.length > 0 ? (
         <section>
@@ -103,6 +284,16 @@ export default async function WarRoomPage() {
             ))}
           </div>
         </section>
+      ) : allIncidents.length > 0 ? (
+        <Card className="text-center py-12">
+          <p className="text-text-tertiary">No incidents match your filters.</p>
+          <Link
+            href="/warroom"
+            className="mt-4 inline-flex text-sm text-primary-text hover:underline"
+          >
+            Clear all filters
+          </Link>
+        </Card>
       ) : (
         <Card className="text-center py-12">
           <p className="text-text-tertiary">No incidents available yet.</p>
