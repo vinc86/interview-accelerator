@@ -218,9 +218,9 @@ function IncidentCard({
             )}
           </div>
 
-          {incident.tags.length > 0 && (
+          {incident.tech.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {incident.tags.slice(0, 4).map((tag) => (
+              {incident.tech.slice(0, 4).map((tag) => (
                 <span
                   key={tag}
                   className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs text-text-tertiary"
@@ -228,8 +228,8 @@ function IncidentCard({
                   {tag}
                 </span>
               ))}
-              {incident.tags.length > 4 && (
-                <span className="text-xs text-text-tertiary">+{incident.tags.length - 4}</span>
+              {incident.tech.length > 4 && (
+                <span className="text-xs text-text-tertiary">+{incident.tech.length - 4}</span>
               )}
             </div>
           )}

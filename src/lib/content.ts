@@ -152,7 +152,7 @@ export async function getIncident(
       summary: incident.summary,
       level: incident.level,
       durationMin: incident.durationMin,
-      tags: incident.tags,
+      tech: incident.tech,
       free: incident.free,
     } satisfies WarRoomIncidentPreview;
   }
@@ -305,7 +305,7 @@ export async function rebuildContentIndex(): Promise<ContentIndex> {
         summary: incident.summary,
         level: incident.level,
         durationMin: incident.durationMin,
-        tags: incident.tags,
+        tech: incident.tech,
         free: incident.free,
       });
     }

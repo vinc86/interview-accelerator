@@ -6,7 +6,7 @@
   "summary": "Users report that search results briefly show correct matches, then suddenly change to display wrong or outdated results.",
   "level": "mid",
   "durationMin": 18,
-  "tags": ["React", "SPA", "search", "async", "production"],
+  "tech": ["react", "data-fetching", "network"],
   "free": false,
   "createdAt": "2026-07-16",
   "updatedAt": "2026-07-16",

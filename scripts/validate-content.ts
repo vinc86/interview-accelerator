@@ -20,7 +20,7 @@ type ValidationResult = {
 const VALID_TYPES = ["interview-scenario", "calibration-item", "calibration-ladder", "lesson", "quiz", "warroom-incident"];
 const VALID_FAMILIES = ["diagnosis", "judgment", "articulation"];
 const VALID_DIFFICULTIES = ["junior", "mid", "senior", "staff"];
-const VALID_INCIDENT_LEVELS = ["mid", "senior"];
+const VALID_CONTENT_LEVELS = ["mid", "senior", "staff"];
 const VALID_SEVERITIES = ["low", "medium", "high", "critical"];
 const VALID_EXERCISE_TYPES = [
   "ORDER",
@@ -32,7 +32,39 @@ const VALID_EXERCISE_TYPES = [
   "VERBAL",
 ];
 
-// Tags that telegraph the fix mechanism — guardrail, not guarantee
+const VALID_TECH_TAGS = [
+  "html",
+  "css",
+  "javascript",
+  "typescript",
+  "react",
+  "nextjs",
+  "state-management",
+  "data-fetching",
+  "performance",
+  "memory",
+  "rendering",
+  "accessibility",
+  "browser-apis",
+  "network",
+  "caching",
+  "ssr-hydration",
+  "forms",
+  "animation",
+  "security",
+  "testing",
+  "build-tooling",
+  "git",
+  "ci-cd",
+  "workflows",
+  "architecture",
+  "design-systems",
+  "observability",
+  "error-handling",
+  "i18n",
+];
+
+// Mechanism tags that telegraph the fix — blocklist applies to tech array too
 const MECHANISM_TAG_BLOCKLIST = [
   "useEffect",
   "cleanup",
@@ -128,8 +160,8 @@ function validateWarRoomIncident(
   if (!incident.summary || typeof incident.summary !== "string") {
     errors.push("Missing or invalid 'summary'");
   }
-  if (!incident.level || !VALID_INCIDENT_LEVELS.includes(incident.level as string)) {
-    errors.push(`Invalid 'level': must be one of ${VALID_INCIDENT_LEVELS.join(", ")}`);
+  if (!incident.level || !VALID_CONTENT_LEVELS.includes(incident.level as string)) {
+    errors.push(`Invalid 'level': must be one of ${VALID_CONTENT_LEVELS.join(", ")}`);
   }
   if (typeof incident.durationMin !== "number" || incident.durationMin < 5) {
     errors.push("'durationMin' must be a number >= 5");
@@ -138,16 +170,26 @@ function validateWarRoomIncident(
     errors.push("'free' must be a boolean");
   }
 
-  // Tags — check blocklist
-  if (!Array.isArray(incident.tags)) {
-    errors.push("Missing or invalid 'tags' array");
+  // Tech tags — validate enum, count, and blocklist
+  if (!Array.isArray(incident.tech)) {
+    errors.push("Missing or invalid 'tech' array");
   } else {
-    const blockedTags = (incident.tags as string[]).filter((t) =>
+    const techTags = incident.tech as string[];
+    if (techTags.length < 1 || techTags.length > 4) {
+      errors.push(`'tech' must have 1-4 elements (found ${techTags.length})`);
+    }
+    const invalidTags = techTags.filter((t) => !VALID_TECH_TAGS.includes(t));
+    if (invalidTags.length > 0) {
+      errors.push(
+        `Invalid tech tags: ${invalidTags.join(", ")}. Must be from enum: ${VALID_TECH_TAGS.join(", ")}`
+      );
+    }
+    const blockedTags = techTags.filter((t) =>
       MECHANISM_TAG_BLOCKLIST.some((b) => t.toLowerCase() === b.toLowerCase())
     );
     if (blockedTags.length > 0) {
       errors.push(
-        `Tags contain mechanism hints (blocklisted): ${blockedTags.join(", ")}. Tags must describe domain, not fix.`
+        `Tech tags contain mechanism hints (blocklisted): ${blockedTags.join(", ")}. Tags must describe domain, not fix.`
       );
     }
   }

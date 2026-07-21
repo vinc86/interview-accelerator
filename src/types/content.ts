@@ -14,6 +14,39 @@ export type ContentType =
 
 export type ContentFamily = "diagnosis" | "judgment" | "articulation";
 
+export type ContentLevel = "mid" | "senior" | "staff";
+
+export type TechTag =
+  | "html"
+  | "css"
+  | "javascript"
+  | "typescript"
+  | "react"
+  | "nextjs"
+  | "state-management"
+  | "data-fetching"
+  | "performance"
+  | "memory"
+  | "rendering"
+  | "accessibility"
+  | "browser-apis"
+  | "network"
+  | "caching"
+  | "ssr-hydration"
+  | "forms"
+  | "animation"
+  | "security"
+  | "testing"
+  | "build-tooling"
+  | "git"
+  | "ci-cd"
+  | "workflows"
+  | "architecture"
+  | "design-systems"
+  | "observability"
+  | "error-handling"
+  | "i18n";
+
 export type ExerciseType =
   | "ORDER"
   | "PREDICT"
@@ -146,17 +179,15 @@ export interface TimelineEvent {
 // War Room Incident — diagnosis scenarios
 // ============================================================================
 
-export type IncidentLevel = "mid" | "senior";
-
 export interface WarRoomIncident {
   id: string;
   slug: string;
   type: "warroom-incident";
   title: string;
   summary: string;
-  level: IncidentLevel;
+  level: ContentLevel;
   durationMin: number;
-  tags: string[]; // Tags describe the domain, never the mechanism of the fix.
+  tech: TechTag[];
   free: boolean;
   createdAt: string;
   updatedAt: string;
@@ -327,9 +358,9 @@ export interface WarRoomIncidentPreview {
   slug: string;
   title: string;
   summary: string;
-  level: IncidentLevel;
+  level: ContentLevel;
   durationMin: number;
-  tags: string[];
+  tech: TechTag[];
   free: boolean;
 }
 
@@ -378,9 +409,9 @@ export interface ContentIndex {
     slug: string;
     title: string;
     summary: string;
-    level: IncidentLevel;
+    level: ContentLevel;
     durationMin: number;
-    tags: string[];
+    tech: TechTag[];
     free: boolean;
   }[];
   lastUpdated: string;

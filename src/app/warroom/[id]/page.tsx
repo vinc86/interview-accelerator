@@ -171,7 +171,7 @@ export default async function IncidentPage({
             ~{incident.durationMin} min
           </span>
           <span className="text-text-tertiary">·</span>
-          {incident.tags.map((tag) => {
+          {incident.tech.map((tag) => {
             const style = getTagStyle(tag);
             return (
               <span

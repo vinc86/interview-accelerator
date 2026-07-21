@@ -6,7 +6,7 @@
   "summary": "A React dashboard's memory usage grows unbounded over time. Users report the tab crashes after a few hours.",
   "level": "senior",
   "durationMin": 25,
-  "tags": ["React", "SPA", "production", "memory"],
+  "tech": ["react", "memory", "state-management"],
   "free": false,
   "createdAt": "2026-07-16",
   "updatedAt": "2026-07-16",

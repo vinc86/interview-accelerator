@@ -9,7 +9,7 @@
       "summary": "A React dashboard's memory usage grows unbounded over time. Users report the tab crashes after a few hours.",
       "level": "senior",
       "durationMin": 25,
-      "tags": ["React", "SPA", "production", "memory"],
+      "tech": ["react", "memory", "state-management"],
       "free": false
     },
     {
@@ -19,7 +19,7 @@
       "summary": "Users report that search results briefly show correct matches, then suddenly change to display wrong or outdated results.",
       "level": "mid",
       "durationMin": 18,
-      "tags": ["React", "SPA", "search", "async", "production"],
+      "tech": ["react", "data-fetching", "network"],
       "free": false
     }
   ],
