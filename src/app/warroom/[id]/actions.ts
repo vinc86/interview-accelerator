@@ -1,12 +1,23 @@
 "use server";
 
 import { getIncidentPhaseData, getIncidentForValidation } from "@/lib/content";
-import { getDevEntitlements } from "@/lib/dev-auth";
+import { getUserEntitlements } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { WarRoomIncident } from "@/types/content";
 import type { IncidentCompletion } from "@/lib/incident-progress";
 
 const DEV_MODE = process.env.NODE_ENV === "development";
+
+async function getEntitlements() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  return user
+    ? await getUserEntitlements(user.id)
+    : { hasAccelerator: false };
+}
 
 /**
  * Validates a root cause answer server-side.
@@ -16,8 +27,8 @@ export async function validateDiagnosis(
   slug: string,
   selectedOptionId: string
 ): Promise<{ correct: boolean }> {
-  const devEntitlements = getDevEntitlements();
-  const hasAccess = devEntitlements?.hasAccelerator ?? false;
+  const entitlements = await getEntitlements();
+  const hasAccess = entitlements.hasAccelerator;
 
   const incident = await getIncidentForValidation(slug, hasAccess);
   if (!incident) {
@@ -36,8 +47,8 @@ export async function validateFixChoice(
   slug: string,
   selectedOptionId: string
 ): Promise<{ correct: boolean }> {
-  const devEntitlements = getDevEntitlements();
-  const hasAccess = devEntitlements?.hasAccelerator ?? false;
+  const entitlements = await getEntitlements();
+  const hasAccess = entitlements.hasAccelerator;
 
   const incident = await getIncidentForValidation(slug, hasAccess);
   if (!incident) {
@@ -49,8 +60,8 @@ export async function validateFixChoice(
 }
 
 export async function getSolutionData(slug: string) {
-  const devEntitlements = getDevEntitlements();
-  const hasAccess = devEntitlements?.hasAccelerator ?? false;
+  const entitlements = await getEntitlements();
+  const hasAccess = entitlements.hasAccelerator;
 
   const data = await getIncidentPhaseData(slug, "solution", hasAccess);
   if (!data) return null;

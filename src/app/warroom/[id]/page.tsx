@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { isDevMode, getDevEntitlements } from "@/lib/dev-auth";
+import { createClient } from "@/lib/supabase/server";
+import { getUserEntitlements } from "@/lib/auth";
+import { isDevMode } from "@/lib/dev-auth";
 import { getIncident } from "@/lib/content";
 import { IncidentRunner } from "./incident-runner";
 import type { WarRoomIncident, WarRoomIncidentPreview } from "@/types/content";
@@ -49,8 +51,15 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const devEntitlements = getDevEntitlements();
-  const hasAccess = devEntitlements?.hasAccelerator ?? false;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const entitlements = user
+    ? await getUserEntitlements(user.id)
+    : { hasAccelerator: false };
+  const hasAccess = entitlements.hasAccelerator;
 
   try {
     const incident = await getIncident(id, hasAccess);
@@ -69,8 +78,15 @@ export default async function IncidentPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const devEntitlements = getDevEntitlements();
-  const hasAccess = devEntitlements?.hasAccelerator ?? false;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const entitlements = user
+    ? await getUserEntitlements(user.id)
+    : { hasAccelerator: false };
+  const hasAccess = entitlements.hasAccelerator;
 
   let incident: WarRoomIncident | WarRoomIncidentPreview;
   try {

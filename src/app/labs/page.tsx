@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Badge, Card, LockBadge } from "@/components";
-import { isDevMode, getDevEntitlements } from "@/lib/dev-auth";
+import { createClient } from "@/lib/supabase/server";
+import { getUserEntitlements } from "@/lib/auth";
+import { isDevMode } from "@/lib/dev-auth";
 
 export const metadata = {
   title: "Labs — Interview Accelerator",
@@ -61,8 +63,15 @@ const LABS: Lab[] = [
 ];
 
 export default async function LabsPage() {
-  const devEntitlements = getDevEntitlements();
-  const hasAccess = devEntitlements?.hasAccelerator ?? false;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const entitlements = user
+    ? await getUserEntitlements(user.id)
+    : { hasAccelerator: false };
+  const hasAccess = entitlements.hasAccelerator;
 
   const availableLabs = LABS.filter((l) => l.status === "available");
   const comingSoonLabs = LABS.filter((l) => l.status === "coming_soon");

@@ -24,7 +24,7 @@ the intended UX.
 
 ## Pre-launch verification
 
-- [ ] `grep -r "getDevEntitlements" src/` returns zero results
+- [x] `grep -r "getDevEntitlements" src/` returns zero results (only definition in dev-auth.ts)
 - [ ] Build completes in production mode: `npm run build`
 - [ ] View-source on any incident page shows no full content without valid entitlement
 - [ ] Warroom lobby correctly shows lock states for unpurchased content

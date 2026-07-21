@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { listScenarios } from "@/lib/content";
-import { isDevMode, getDevEntitlements } from "@/lib/dev-auth";
+import { getUserEntitlements } from "@/lib/auth";
+import { isDevMode } from "@/lib/dev-auth";
 import { Badge, Card } from "@/components";
 
 export const metadata = {
@@ -16,23 +17,18 @@ const BLOCK_LABELS = {
 } as const;
 
 export default async function DashboardPage() {
-  let entitlements = getDevEntitlements();
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getUser();
 
-  if (!isDevMode()) {
-    const supabase = await createClient();
-    const { data } = await supabase.auth.getUser();
-
-    if (!data.user) {
-      redirect("/login?next=/dashboard");
-    }
-
-    entitlements = {
-      hasAccelerator: false,
-      tier: null,
-      purchasedAt: null,
-    };
+  if (!data.user && !isDevMode()) {
+    redirect("/login?next=/dashboard");
   }
-  const scenarios = await listScenarios(entitlements?.hasAccelerator ?? false);
+
+  const entitlements = data.user
+    ? await getUserEntitlements(data.user.id)
+    : { hasAccelerator: false, tier: null, purchasedAt: null };
+
+  const scenarios = await listScenarios(entitlements.hasAccelerator);
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-12">

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Card, LockBadge } from "@/components";
-import { isDevMode, getDevEntitlements } from "@/lib/dev-auth";
+import { createClient } from "@/lib/supabase/server";
+import { getUserEntitlements } from "@/lib/auth";
+import { isDevMode } from "@/lib/dev-auth";
 import { listIncidents } from "@/lib/content";
 import { getCompletedIncidents, type IncidentCompletion } from "@/lib/incident-progress";
 import type { WarRoomIncidentPreview } from "@/types/content";
@@ -11,8 +13,15 @@ export const metadata = {
 };
 
 export default async function WarRoomPage() {
-  const devEntitlements = getDevEntitlements();
-  const hasAccess = devEntitlements?.hasAccelerator ?? false;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const entitlements = user
+    ? await getUserEntitlements(user.id)
+    : { hasAccelerator: false };
+  const hasAccess = entitlements.hasAccelerator;
 
   const [incidents, completedIncidents] = await Promise.all([
     listIncidents(hasAccess),
