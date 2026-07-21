@@ -7,6 +7,7 @@ import { listIncidents } from "@/lib/content";
 import { getTechCategory, type TechCategory } from "@/lib/tech-category";
 import { getCompletedIncidents, type IncidentCompletion } from "@/lib/incident-progress";
 import type { WarRoomIncidentPreview, ContentLevel, TechTag } from "@/types/content";
+import WarRoomLayout from "./layout";
 
 const CATEGORY_STYLES: Record<TechCategory, string> = {
   lang: "bg-[var(--cat-lang-bg)] text-[var(--cat-lang-text)] border-[var(--cat-lang-line)]",
@@ -138,198 +139,200 @@ export default async function WarRoomPage({
     : 0;
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-12">
-      {/* Header */}
-      <header className="mb-10">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex rounded-full bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-400">
-            War Room
-          </span>
-          {isDevMode() && (
-            <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-400">
-              Dev Mode
+    <WarRoomLayout>
+      <div className="mx-auto max-w-4xl px-6 py-12">
+        {/* Header */}
+        <header className="mb-10">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex rounded-full bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-400">
+              War Room
             </span>
-          )}
-        </div>
-        <h1 className="mt-4 font-display text-3xl text-text-primary md:text-4xl">
-          Production Incidents
-        </h1>
-        <p className="mt-2 text-lg text-text-secondary">
-          Read the briefing. Investigate the system. Diagnose the bug.
-        </p>
-      </header>
-
-      {/* Stats */}
-      {completedIncidents.length > 0 && (
-        <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <div className="rounded-2xl border border-border-default bg-surface p-4">
-            <p className="text-2xl font-semibold text-text-primary">{totalCompleted}</p>
-            <p className="mt-1 text-sm text-text-tertiary">Completed</p>
+            {isDevMode() && (
+              <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-400">
+                Dev Mode
+              </span>
+            )}
           </div>
-          <div className="rounded-2xl border border-border-default bg-surface p-4">
-            <p className="text-2xl font-semibold text-text-primary">
-              {Math.floor(avgDuration / 60)}m {avgDuration % 60}s
-            </p>
-            <p className="mt-1 text-sm text-text-tertiary">Avg Time</p>
-          </div>
-          <div className="rounded-2xl border border-border-default bg-surface p-4">
-            <p className="text-2xl font-semibold text-text-primary">
-              {totalCompleted > 0 ? Math.round((firstTryDiagnoseCount / totalCompleted) * 100) : 0}%
-            </p>
-            <p className="mt-1 text-sm text-text-tertiary">Diagnose Accuracy</p>
-          </div>
-          <div className="rounded-2xl border border-border-default bg-surface p-4">
-            <p className="text-2xl font-semibold text-text-primary">
-              {totalCompleted > 0 ? Math.round((firstTryFixCount / totalCompleted) * 100) : 0}%
-            </p>
-            <p className="mt-1 text-sm text-text-tertiary">Fix Accuracy</p>
-          </div>
-        </div>
-      )}
+          <h1 className="mt-4 font-display text-3xl text-text-primary md:text-4xl">
+            Production Incidents
+          </h1>
+          <p className="mt-2 text-lg text-text-secondary">
+            Read the briefing. Investigate the system. Diagnose the bug.
+          </p>
+        </header>
 
-      {/* Filters */}
-      <div className="mb-8 flex flex-wrap gap-6" role="group" aria-label="Filter incidents">
-        {/* Level filter */}
-        <fieldset className="flex flex-wrap items-center gap-2">
-          <legend className="sr-only">Filter by level</legend>
-          <span className="text-sm text-text-tertiary">Level:</span>
-          <Link
-            href={buildFilterUrl(filters, "level", undefined)}
-            className={`rounded-full px-3 py-1 text-sm transition-colors ${
-              !filters.level
-                ? "bg-primary-soft text-primary-text"
-                : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
-            }`}
-            aria-current={!filters.level ? "true" : undefined}
-          >
-            All
-          </Link>
-          {VALID_LEVELS.filter((lvl) => levelCounts[lvl] > 0).map((lvl) => (
-            <Link
-              key={lvl}
-              href={buildFilterUrl(filters, "level", filters.level === lvl ? undefined : lvl)}
-              className={`rounded-full px-3 py-1 text-sm transition-colors ${
-                filters.level === lvl
-                  ? "bg-primary-soft text-primary-text"
-                  : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
-              }`}
-              aria-current={filters.level === lvl ? "true" : undefined}
-            >
-              {lvl} ({levelCounts[lvl]})
-            </Link>
-          ))}
-        </fieldset>
+        {/* Stats */}
+        {completedIncidents.length > 0 && (
+          <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="rounded-2xl border border-border-default bg-surface p-4">
+              <p className="text-2xl font-semibold text-text-primary">{totalCompleted}</p>
+              <p className="mt-1 text-sm text-text-tertiary">Completed</p>
+            </div>
+            <div className="rounded-2xl border border-border-default bg-surface p-4">
+              <p className="text-2xl font-semibold text-text-primary">
+                {Math.floor(avgDuration / 60)}m {avgDuration % 60}s
+              </p>
+              <p className="mt-1 text-sm text-text-tertiary">Avg Time</p>
+            </div>
+            <div className="rounded-2xl border border-border-default bg-surface p-4">
+              <p className="text-2xl font-semibold text-text-primary">
+                {totalCompleted > 0 ? Math.round((firstTryDiagnoseCount / totalCompleted) * 100) : 0}%
+              </p>
+              <p className="mt-1 text-sm text-text-tertiary">Diagnose Accuracy</p>
+            </div>
+            <div className="rounded-2xl border border-border-default bg-surface p-4">
+              <p className="text-2xl font-semibold text-text-primary">
+                {totalCompleted > 0 ? Math.round((firstTryFixCount / totalCompleted) * 100) : 0}%
+              </p>
+              <p className="mt-1 text-sm text-text-tertiary">Fix Accuracy</p>
+            </div>
+          </div>
+        )}
 
-        {/* Tech filter */}
-        <fieldset className="flex flex-wrap items-center gap-2">
-          <legend className="sr-only">Filter by technology</legend>
-          <span className="text-sm text-text-tertiary">Tech:</span>
-          <Link
-            href={buildFilterUrl(filters, "tech", undefined)}
-            className={`rounded-full px-3 py-1 text-sm transition-colors ${
-              !filters.tech
-                ? "bg-primary-soft text-primary-text"
-                : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
-            }`}
-            aria-current={!filters.tech ? "true" : undefined}
-          >
-            All
-          </Link>
-          {techInUse.map((t) => (
-            <Link
-              key={t}
-              href={buildFilterUrl(filters, "tech", filters.tech === t ? undefined : t)}
-              className={`rounded-full px-3 py-1 text-sm transition-colors ${
-                filters.tech === t
-                  ? "bg-primary-soft text-primary-text"
-                  : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
-              }`}
-              aria-current={filters.tech === t ? "true" : undefined}
-            >
-              {t} ({techCounts[t]})
-            </Link>
-          ))}
-        </fieldset>
-
-        {/* Free filter */}
-        {freeCounts.true > 0 && (
+        {/* Filters */}
+        <div className="mb-8 flex flex-wrap gap-6" role="group" aria-label="Filter incidents">
+          {/* Level filter */}
           <fieldset className="flex flex-wrap items-center gap-2">
-            <legend className="sr-only">Filter by access</legend>
-            <span className="text-sm text-text-tertiary">Access:</span>
+            <legend className="sr-only">Filter by level</legend>
+            <span className="text-sm text-text-tertiary">Level:</span>
             <Link
-              href={buildFilterUrl(filters, "free", undefined)}
+              href={buildFilterUrl(filters, "level", undefined)}
               className={`rounded-full px-3 py-1 text-sm transition-colors ${
-                filters.free === undefined
+                !filters.level
                   ? "bg-primary-soft text-primary-text"
                   : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
               }`}
-              aria-current={filters.free === undefined ? "true" : undefined}
+              aria-current={!filters.level ? "true" : undefined}
             >
               All
             </Link>
+            {VALID_LEVELS.filter((lvl) => levelCounts[lvl] > 0).map((lvl) => (
+              <Link
+                key={lvl}
+                href={buildFilterUrl(filters, "level", filters.level === lvl ? undefined : lvl)}
+                className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                  filters.level === lvl
+                    ? "bg-primary-soft text-primary-text"
+                    : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
+                }`}
+                aria-current={filters.level === lvl ? "true" : undefined}
+              >
+                {lvl} ({levelCounts[lvl]})
+              </Link>
+            ))}
+          </fieldset>
+
+          {/* Tech filter */}
+          <fieldset className="flex flex-wrap items-center gap-2">
+            <legend className="sr-only">Filter by technology</legend>
+            <span className="text-sm text-text-tertiary">Tech:</span>
             <Link
-              href={buildFilterUrl(filters, "free", filters.free === true ? undefined : true)}
+              href={buildFilterUrl(filters, "tech", undefined)}
               className={`rounded-full px-3 py-1 text-sm transition-colors ${
-                filters.free === true
+                !filters.tech
                   ? "bg-primary-soft text-primary-text"
                   : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
               }`}
-              aria-current={filters.free === true ? "true" : undefined}
+              aria-current={!filters.tech ? "true" : undefined}
             >
-              Free ({freeCounts.true})
+              All
             </Link>
+            {techInUse.map((t) => (
+              <Link
+                key={t}
+                href={buildFilterUrl(filters, "tech", filters.tech === t ? undefined : t)}
+                className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                  filters.tech === t
+                    ? "bg-primary-soft text-primary-text"
+                    : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
+                }`}
+                aria-current={filters.tech === t ? "true" : undefined}
+              >
+                {t} ({techCounts[t]})
+              </Link>
+            ))}
           </fieldset>
+
+          {/* Free filter */}
+          {freeCounts.true > 0 && (
+            <fieldset className="flex flex-wrap items-center gap-2">
+              <legend className="sr-only">Filter by access</legend>
+              <span className="text-sm text-text-tertiary">Access:</span>
+              <Link
+                href={buildFilterUrl(filters, "free", undefined)}
+                className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                  filters.free === undefined
+                    ? "bg-primary-soft text-primary-text"
+                    : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
+                }`}
+                aria-current={filters.free === undefined ? "true" : undefined}
+              >
+                All
+              </Link>
+              <Link
+                href={buildFilterUrl(filters, "free", filters.free === true ? undefined : true)}
+                className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                  filters.free === true
+                    ? "bg-primary-soft text-primary-text"
+                    : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
+                }`}
+                aria-current={filters.free === true ? "true" : undefined}
+              >
+                Free ({freeCounts.true})
+              </Link>
+            </fieldset>
+          )}
+        </div>
+
+        {/* Incidents */}
+        {incidents.length > 0 ? (
+          <section>
+            <div className="flex flex-col gap-5">
+              {incidents.map((incident) => (
+                <IncidentCard
+                  key={incident.id}
+                  incident={incident}
+                  hasAccess={hasAccess || incident.free}
+                  completion={completionMap.get(incident.id)}
+                />
+              ))}
+            </div>
+          </section>
+        ) : allIncidents.length > 0 ? (
+          <Card className="text-center py-12">
+            <p className="text-text-tertiary">No incidents match your filters.</p>
+            <Link
+              href="/warroom"
+              className="mt-4 inline-flex text-sm text-primary-text hover:underline"
+            >
+              Clear all filters
+            </Link>
+          </Card>
+        ) : (
+          <Card className="text-center py-12">
+            <p className="text-text-tertiary">No incidents available yet.</p>
+          </Card>
+        )}
+
+        {/* Upsell */}
+        {!hasAccess && (
+          <div className="mt-12 rounded-2xl border border-border-default bg-surface p-8 text-center">
+            <h2 className="font-display text-xl text-text-primary">
+              Unlock all incidents
+            </h2>
+            <p className="mt-2 text-text-secondary">
+              Get full access to every War Room incident, including future releases.
+            </p>
+            <Link
+              href="/"
+              className="mt-6 inline-flex h-11 items-center justify-center rounded-full bg-primary px-6 font-medium text-on-primary transition-colors hover:bg-primary-hover"
+            >
+              Get Early Access
+            </Link>
+          </div>
         )}
       </div>
-
-      {/* Incidents */}
-      {incidents.length > 0 ? (
-        <section>
-          <div className="flex flex-col gap-5">
-            {incidents.map((incident) => (
-              <IncidentCard
-                key={incident.id}
-                incident={incident}
-                hasAccess={hasAccess || incident.free}
-                completion={completionMap.get(incident.id)}
-              />
-            ))}
-          </div>
-        </section>
-      ) : allIncidents.length > 0 ? (
-        <Card className="text-center py-12">
-          <p className="text-text-tertiary">No incidents match your filters.</p>
-          <Link
-            href="/warroom"
-            className="mt-4 inline-flex text-sm text-primary-text hover:underline"
-          >
-            Clear all filters
-          </Link>
-        </Card>
-      ) : (
-        <Card className="text-center py-12">
-          <p className="text-text-tertiary">No incidents available yet.</p>
-        </Card>
-      )}
-
-      {/* Upsell */}
-      {!hasAccess && (
-        <div className="mt-12 rounded-2xl border border-border-default bg-surface p-8 text-center">
-          <h2 className="font-display text-xl text-text-primary">
-            Unlock all incidents
-          </h2>
-          <p className="mt-2 text-text-secondary">
-            Get full access to every War Room incident, including future releases.
-          </p>
-          <Link
-            href="/"
-            className="mt-6 inline-flex h-11 items-center justify-center rounded-full bg-primary px-6 font-medium text-on-primary transition-colors hover:bg-primary-hover"
-          >
-            Get Early Access
-          </Link>
-        </div>
-      )}
-    </div>
+    </WarRoomLayout>
   );
 }
 
@@ -459,3 +462,4 @@ function IncidentCard({
 
   return content;
 }
+

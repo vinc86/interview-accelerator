@@ -75,15 +75,6 @@ export default async function PatternsPage({
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-12">
-      <nav className="mb-8">
-        <Link
-          href="/dashboard"
-          className="text-sm text-text-secondary hover:text-text-primary"
-        >
-          &larr; Back to Dashboard
-        </Link>
-      </nav>
-
       <header className="mb-8">
         <h1 className="font-display text-3xl text-text-primary">Patterns</h1>
         <p className="mt-2 text-text-secondary">

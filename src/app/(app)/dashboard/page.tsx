@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { listScenarios } from "@/lib/content";
+import { listScenarios, listPatterns } from "@/lib/content";
 import { getUserEntitlements, isAdmin } from "@/lib/auth";
 import { isDevMode } from "@/lib/dev-auth";
+import { getCompletedIncidents } from "@/lib/incident-progress";
 import { Badge, Card } from "@/components";
 
 export const metadata = {
@@ -29,23 +30,30 @@ export default async function DashboardPage() {
     : { hasAccelerator: false, tier: null, purchasedAt: null };
 
   
-  const isAdminUser = data.user && await isAdmin(data.user.id)
+  const isAdminUser = data.user && await isAdmin(data.user.id);
   const scenarios = await listScenarios(entitlements.hasAccelerator);
+
+  // Load stats
+  const completedIncidents = await getCompletedIncidents();
+  const completedIds = completedIncidents.map((c) => c.incidentId);
+  const patterns = await listPatterns(completedIds);
+
+  const totalIncidents = completedIncidents.length;
+  const totalPatterns = patterns.length;
+  const totalTime = completedIncidents.reduce((sum, c) => sum + c.durationSeconds, 0);
+  const avgAccuracy = totalIncidents > 0
+    ? Math.round(
+        (completedIncidents.filter((c) => c.firstTryDiagnose && c.firstTryFix).length / totalIncidents) * 100
+      )
+    : 0;
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-12">
       <header className="mb-8">
-          <div className="flex items-center gap-3">
-            <h1 className="font-display text-3xl text-text-primary">Your Progress</h1>
-            {isDevMode() && (
-              <span className="rounded-full bg-warning-soft px-2 py-0.5 font-mono text-xs text-warning">
-                DEV MODE
-              </span>
-            )}
-          </div>
-          <p className="mt-2 text-text-secondary">
-            Pick up where you left off or start something new.
-          </p>
+        <h1 className="font-display text-3xl text-text-primary">Your Progress</h1>
+        <p className="mt-2 text-text-secondary">
+          Pick up where you left off or start something new.
+        </p>
       </header>
 
       {!entitlements?.hasAccelerator && !isAdminUser && (
@@ -67,6 +75,34 @@ export default async function DashboardPage() {
             </Link>
           </div>
         </Card>
+      )}
+
+      {/* Stats */}
+      {totalIncidents > 0 && (
+        <section className="mb-8">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="rounded-xl border border-border-default bg-surface p-4">
+              <p className="text-2xl font-semibold text-text-primary">{totalIncidents}</p>
+              <p className="mt-1 text-sm text-text-tertiary">Incidents solved</p>
+            </div>
+            <div className="rounded-xl border border-border-default bg-surface p-4">
+              <p className="text-2xl font-semibold text-text-primary">{totalPatterns}</p>
+              <p className="mt-1 text-sm text-text-tertiary">Patterns unlocked</p>
+            </div>
+            <div className="rounded-xl border border-border-default bg-surface p-4">
+              <p className="text-2xl font-semibold text-text-primary">{avgAccuracy}%</p>
+              <p className="mt-1 text-sm text-text-tertiary">First-try accuracy</p>
+            </div>
+            <div className="rounded-xl border border-border-default bg-surface p-4">
+              <p className="text-2xl font-semibold text-text-primary">
+                {totalTime >= 3600
+                  ? `${Math.floor(totalTime / 3600)}h ${Math.floor((totalTime % 3600) / 60)}m`
+                  : `${Math.floor(totalTime / 60)}m`}
+              </p>
+              <p className="mt-1 text-sm text-text-tertiary">Time invested</p>
+            </div>
+          </div>
+        </section>
       )}
 
       <section className="mb-12">
@@ -253,24 +289,6 @@ export default async function DashboardPage() {
           </div>
         )}
       </section>
-
-      <footer className="mt-12 border-t border-border-default pt-8">
-        <form
-          action={async () => {
-            "use server";
-            const supabase = await createClient();
-            await supabase.auth.signOut();
-            redirect("/");
-          }}
-        >
-          <button
-            type="submit"
-            className="text-sm text-text-tertiary hover:text-text-secondary"
-          >
-            Sign out
-          </button>
-        </form>
-      </footer>
     </div>
   );
 }
