@@ -283,6 +283,54 @@
     }
   },
 
+  "investigationZones": [
+    {
+      "id": "missing-abort",
+      "mode": "code",
+      "kind": "missing",
+      "file": "src/components/SearchResults.tsx",
+      "target": { "mode": "code", "startLine": 37, "endLine": 38 }
+    }
+  ],
+  "maxFlags": 2,
+
+  "evidenceQuestions": [
+    {
+      "id": "eq-correct-pattern-file",
+      "question": "Which file in the codebase already demonstrates the correct pattern for handling this type of bug?",
+      "answer": "UserProfile.tsx",
+      "acceptedForms": ["UserProfile.tsx", "src/components/UserProfile.tsx", "UserProfile"],
+      "explanation": "UserProfile.tsx uses AbortController with cleanup correctly. The asymmetry between two components by the same team is a code review signal."
+    },
+    {
+      "id": "eq-response-order",
+      "question": "If 'rea' (cache miss, 200ms) fires at t=0 and 'react' (cache hit, 50ms) fires at t=100ms, which response arrives first?",
+      "answer": "react",
+      "acceptedForms": ["react", "react first", "the second one", "react arrives first"],
+      "explanation": "'react' fires at t=100ms, returns at t=150ms from cache. 'rea' fires at t=0, returns at t=200ms from slow replica. 'react' arrives first but 'rea' arrives later and overwrites it."
+    },
+    {
+      "id": "eq-signal-support",
+      "question": "Does the searchProducts API function already support request cancellation via AbortSignal?",
+      "answer": "Yes",
+      "acceptedForms": ["yes", "Yes", "yes, via options.signal"],
+      "explanation": "products.ts accepts an optional { signal?: AbortSignal } parameter (added in commit 8d3b6a9), but SearchResults.tsx never passes it. The infrastructure exists but was not used."
+    }
+  ],
+
+  "causalChain": {
+    "links": [
+      "User types a new query, triggering the effect to fire a new fetch request",
+      "The previous request is still in flight but nothing cancels it",
+      "The earlier request completes after the later request due to cache-miss latency",
+      "The stale response's then() callback overwrites the current results in state"
+    ],
+    "distractors": [
+      "The debounce delay is set too short for average typing speed",
+      "The backend cache layer returns inconsistent or corrupted data"
+    ]
+  },
+
   "rootCause": {
     "question": "What is the root cause of the flickering search results?",
     "options": [

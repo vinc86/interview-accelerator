@@ -207,6 +207,54 @@
     }
   },
 
+  "investigationZones": [
+    {
+      "id": "missing-unsubscribe",
+      "mode": "code",
+      "kind": "missing",
+      "file": "src/components/Dashboard.tsx",
+      "target": { "mode": "code", "startLine": 16, "endLine": 17 }
+    }
+  ],
+  "maxFlags": 2,
+
+  "evidenceQuestions": [
+    {
+      "id": "eq-correlate-commit",
+      "question": "Which commit correlates with the timing of the memory issue starting?",
+      "answer": "a4f2e1c",
+      "acceptedForms": ["a4f2e1c", "a4f2e1c7", "a4f2e1c Marcus Johnson"],
+      "explanation": "The commit 'feat: add real-time updates to analytics dashboard' was 8 days ago. The briefing says 'Issue started appearing approximately one week ago'. This commit introduced analyticsService.subscribe() without cleanup."
+    },
+    {
+      "id": "eq-listeners-per-cycle",
+      "question": "How many listeners accumulate in the service's Set per mount/unmount cycle?",
+      "answer": "1",
+      "acceptedForms": ["1", "one", "1 listener"],
+      "explanation": "Each mount calls subscribe() once, adding one callback. Without unsubscribe on unmount, each cycle permanently adds 1 listener. Over time with navigation, these accumulate."
+    },
+    {
+      "id": "eq-second-effect-leak",
+      "question": "Does the second useEffect (the interval) also leak?",
+      "answer": "No",
+      "acceptedForms": ["no", "No", "no it has cleanup", "no - it cleans up"],
+      "explanation": "The second useEffect returns () => clearInterval(interval), correctly cleaning up. This contrast proves the mechanism: the first effect lacks the same pattern."
+    }
+  ],
+
+  "causalChain": {
+    "links": [
+      "Component mounts and calls analyticsService.subscribe() with a callback",
+      "The callback is added to the service's listeners Set",
+      "Component unmounts without calling unsubscribe() - no cleanup runs",
+      "The callback holds a closure over the old component's setState, preventing garbage collection"
+    ],
+    "distractors": [
+      "The WebSocket connection is never closed",
+      "The initial fetch promise resolves after unmount"
+    ]
+  },
+
   "rootCause": {
     "question": "What is the root cause?",
     "options": [

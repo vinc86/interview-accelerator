@@ -284,6 +284,69 @@
     }
   },
 
+  "investigationZones": [
+    {
+      "id": "stale-closure-newqty",
+      "mode": "code",
+      "kind": "wrong",
+      "file": "src/components/CartItem.tsx",
+      "target": { "mode": "code", "startLine": 15, "endLine": 16 }
+    },
+    {
+      "id": "api-call-stale-value",
+      "mode": "code",
+      "kind": "wrong",
+      "file": "src/components/CartItem.tsx",
+      "target": { "mode": "code", "startLine": 20, "endLine": 20 }
+    },
+    {
+      "id": "server-response-overwrite",
+      "mode": "code",
+      "kind": "wrong",
+      "file": "src/components/CartItem.tsx",
+      "target": { "mode": "code", "startLine": 21, "endLine": 21 }
+    }
+  ],
+  "maxFlags": 4,
+  "zonesRationale": "This incident is entirely 'wrong-code': the existing optimistic update pattern captures qty from the render-time closure. The fix requires ADDING refs and AbortController, but the zones point to the existing incorrect pattern, not an absence. The code is present and runs; it runs wrong.",
+
+  "evidenceQuestions": [
+    {
+      "id": "eq-correlate-commit",
+      "question": "Which commit introduced the behavior that causes lost increments?",
+      "answer": "b2f8d4a",
+      "acceptedForms": ["b2f8d4a", "b2f8d4a7", "b2f8d4a L. Nguyen"],
+      "explanation": "The commit 'feat: optimistic quantity updates for smoother UX' was 6 days ago. The briefing says 'Issue emerged after last week's sprint deploy'. This commit introduced the optimistic setQty without a pending ref to track in-flight values."
+    },
+    {
+      "id": "eq-quantity-sent",
+      "question": "If qty=1 and the user clicks + twice within 100ms, what quantity values do the two PATCH requests send?",
+      "answer": "2, 2",
+      "acceptedForms": ["2, 2", "2 and 2", "both send 2", "2 2"],
+      "explanation": "Both clicks read qty=1 from the closure (React hasn't re-rendered). Both compute newQty=2 and send quantity=2. The server receives two requests for 2, not 2 then 3."
+    },
+    {
+      "id": "eq-correct-pattern-file",
+      "question": "Which component in the codebase already handles this pattern correctly?",
+      "answer": "WishlistItem.tsx",
+      "acceptedForms": ["WishlistItem.tsx", "src/components/WishlistItem.tsx", "WishlistItem"],
+      "explanation": "WishlistItem.tsx uses pendingRef to track in-flight optimistic values and AbortController to cancel stale requests. The asymmetry between sibling components doing the same job is a code review signal."
+    }
+  ],
+
+  "causalChain": {
+    "links": [
+      "First click captures qty=1 from closure, computes newQty=2, sends PATCH quantity=2",
+      "Second click fires before re-render, also captures qty=1, also sends PATCH quantity=2",
+      "Server processes both requests as absolute writes, setting quantity to 2 twice",
+      "Final server response returns quantity=2, overwriting the optimistic qty=3 shown in UI"
+    ],
+    "distractors": [
+      "React batches the two setQty calls into a single state update",
+      "The API is throttling or deduplicating rapid requests"
+    ]
+  },
+
   "rootCause": {
     "question": "So, you have seen the code. Walk me through the mechanism. What exactly is causing the lost increment?",
     "options": [
