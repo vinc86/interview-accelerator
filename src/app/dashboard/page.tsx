@@ -48,7 +48,7 @@ export default async function DashboardPage() {
           </p>
       </header>
 
-      {!entitlements?.hasAccelerator && (
+      {!entitlements?.hasAccelerator && !isAdminUser && (
         <Card className="mb-8 border-lock-purchase">
           <div className="flex items-center justify-between">
             <div>
