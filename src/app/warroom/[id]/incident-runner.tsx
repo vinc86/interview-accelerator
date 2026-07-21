@@ -1769,6 +1769,11 @@ function YourRunAnalysis({
     return "red-herring";
   };
 
+  // Count hits for summary
+  const classifications = flaggedZones.map(classifyZone);
+  const hitCount = classifications.filter((c) => c === "hit").length;
+  const nearMissCount = classifications.filter((c) => c === "near-miss").length;
+
   if (flaggedZones.length === 0) {
     return (
       <Card>
@@ -1781,33 +1786,70 @@ function YourRunAnalysis({
   return (
     <Card>
       <h3 className="mb-4 font-display text-lg text-text-primary">Your Investigation</h3>
+
+      {/* Summary */}
+      <div className="mb-4 rounded-lg border border-border-default bg-surface-muted p-3">
+        <p className="text-sm text-text-secondary">
+          {hitCount > 0 && (
+            <>
+              <span className="text-success font-medium">{hitCount} hit{hitCount !== 1 ? "s" : ""}</span>
+              {" - "}
+            </>
+          )}
+          {nearMissCount > 0 && (
+            <>
+              <span className="text-warning font-medium">{nearMissCount} near miss{nearMissCount !== 1 ? "es" : ""}</span>
+              {" - "}
+            </>
+          )}
+          {hitCount === 0 && nearMissCount === 0 ? (
+            "Your flags did not overlap with the actual bug locations."
+          ) : hitCount > 0 ? (
+            "You isolated the bug zone before formulating the formal diagnosis."
+          ) : (
+            "Close, but the classification matters for understanding the mechanism."
+          )}
+        </p>
+      </div>
+
       <div className="space-y-3">
         {flaggedZones.map((zone, i) => {
           const classification = classifyZone(zone);
           const fileName = zone.file.split("/").pop() || zone.file;
+
+          // Find the matching investigation zone for context
+          const matchingZone = investigationZones.find((iz) => {
+            if (iz.mode !== "code" || !iz.file) return false;
+            const target = iz.target as { mode: "code"; startLine: number; endLine: number };
+            return (
+              zone.file === iz.file &&
+              zone.startLine <= target.endLine &&
+              zone.endLine >= target.startLine
+            );
+          });
 
           return (
             <div
               key={i}
               className={`rounded-lg border p-3 ${
                 classification === "hit"
-                  ? "border-success/30 bg-success-soft"
+                  ? "border-outcome-hit-text/30 bg-outcome-hit-bg"
                   : classification === "near-miss"
-                  ? "border-warning/30 bg-warning-soft"
-                  : "border-border-default bg-surface-muted"
+                  ? "border-outcome-near-text/30 bg-outcome-near-bg"
+                  : "border-border-default bg-outcome-herring-bg"
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-mono text-sm">
-                  {fileName}:{zone.startLine}-{zone.endLine} ({zone.kind})
+                <span className="font-mono text-sm text-text-primary">
+                  {fileName}:{zone.startLine}-{zone.endLine}
                 </span>
                 <span
-                  className={`text-xs font-medium ${
+                  className={`rounded px-2 py-0.5 text-xs font-medium ${
                     classification === "hit"
-                      ? "text-success"
+                      ? "bg-outcome-hit-text/10 text-outcome-hit-text"
                       : classification === "near-miss"
-                      ? "text-warning"
-                      : "text-text-tertiary"
+                      ? "bg-outcome-near-text/10 text-outcome-near-text"
+                      : "bg-surface-muted text-outcome-herring-text"
                   }`}
                 >
                   {classification === "hit" && "Hit"}
@@ -1815,16 +1857,37 @@ function YourRunAnalysis({
                   {classification === "red-herring" && "Red Herring"}
                 </span>
               </div>
-              {classification === "near-miss" && (
-                <p className="mt-2 text-xs text-warning">
-                  Right location, wrong classification. The problem was{" "}
-                  {zone.kind === "wrong" ? "missing code" : "wrong code"}, not{" "}
-                  {zone.kind === "missing" ? "missing code" : "wrong code"}.
+
+              <div className="mt-1 text-xs text-text-tertiary">
+                You marked this as: <span className="font-medium">{zone.kind === "missing" ? "missing code" : "wrong code"}</span>
+              </div>
+
+              {classification === "hit" && (
+                <p className="mt-2 text-sm text-outcome-hit-text">
+                  Correct location and classification. This zone contains the bug.
                 </p>
               )}
+
+              {classification === "near-miss" && matchingZone && (
+                <p className="mt-2 text-sm text-outcome-near-text">
+                  Your instinct was right: the bug is in this area. But the problem was{" "}
+                  <span className="font-medium">
+                    {matchingZone.kind === "missing" ? "missing code" : "wrong code"}
+                  </span>
+                  , not{" "}
+                  <span className="font-medium">
+                    {zone.kind === "missing" ? "missing code" : "wrong code"}
+                  </span>
+                  . {matchingZone.kind === "missing"
+                    ? "The existing code is correct; something is absent that should be there."
+                    : "The code is present but doing the wrong thing; nothing is missing."}
+                </p>
+              )}
+
               {classification === "red-herring" && (
-                <p className="mt-2 text-xs text-text-secondary">
-                  This area looked suspicious but was not the source of the bug.
+                <p className="mt-2 text-sm text-outcome-herring-text">
+                  This code looked relevant but was not the source of the bug.
+                  Review the materials again: what evidence ruled this area out?
                 </p>
               )}
             </div>
