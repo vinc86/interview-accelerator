@@ -1122,14 +1122,14 @@ function DiagnoseTask({
             return (
               <button
                 key={option.id}
-                onClick={() => !causeSubmitted && setSelectedCause(option.id)}
-                disabled={causeSubmitted && causeCorrect}
+                onClick={() => !causeCorrect && setSelectedCause(option.id)}
+                disabled={causeCorrect}
                 className={`w-full rounded-lg border p-3 text-left text-sm transition-all ${
                   isCorrect ? "border-success bg-success-soft" : ""
                 } ${isWrong ? "border-warning bg-warning-soft" : ""} ${
-                  isSelected && !causeSubmitted ? "border-primary ring-1 ring-primary" : ""
-                } ${!isSelected && !causeSubmitted ? "border-border-default hover:border-border-strong" : ""} ${
-                  causeSubmitted && !isSelected ? "border-border-default opacity-50" : ""
+                  isSelected && !causeCorrect ? "border-primary ring-1 ring-primary" : ""
+                } ${!isSelected && !causeCorrect ? "border-border-default hover:border-border-strong" : ""} ${
+                  causeCorrect && !isSelected ? "border-border-default opacity-50" : ""
                 }`}
                 aria-pressed={isSelected}
               >
@@ -1139,15 +1139,16 @@ function DiagnoseTask({
           })}
         </div>
 
-        {!causeSubmitted ? (
+        {!causeCorrect && (
           <Button onClick={onSubmit} disabled={!selectedCause} className="mt-4 w-full">
             Confirm Diagnosis
           </Button>
-        ) : !causeCorrect ? (
-          <div className="mt-4 rounded-lg border border-warning/30 bg-warning-soft p-3">
-            <p className="text-sm text-warning">Not quite. Review the evidence and try again.</p>
+        )}
+        {causeSubmitted && !causeCorrect && (
+          <div className="mt-2 rounded-lg border border-warning/30 bg-warning-soft p-3">
+            <p className="text-sm text-warning">Not quite. Try a different answer.</p>
           </div>
-        ) : null}
+        )}
       </div>
 
       {/* Causal chain ordering (optional) */}
