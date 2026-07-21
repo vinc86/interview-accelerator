@@ -197,6 +197,9 @@ export interface WarRoomIncident {
   files: IncidentFile[];
   gitHistory: GitHistory;
   findTheBug: FindTheBugPhase;
+  investigationZones: InvestigationZone[]; // Generalized localization (replaces findTheBug.zones)
+  maxFlags: number; // Rule: zones.length + 1
+  zonesRationale?: string; // Required if no zone has kind: "missing"
   rootCause: RootCausePhase;
   fixChoice: FixChoicePhase;
   solution: IncidentSolution;
@@ -278,6 +281,39 @@ export interface BuggyZone {
   endLine: number;
   problemType: ProblemType;
   hint?: string; // Shown after finding the zone, before classifying
+}
+
+// ============================================================================
+// Investigation Zones — Generalized localization (replaces line-only BuggyZone)
+// ============================================================================
+
+export type LocateMode =
+  | "code"
+  | "dom"
+  | "style"
+  | "network"
+  | "timeline"
+  | "commit"
+  | "dependency";
+
+export type ZoneKind = "wrong" | "missing";
+
+// Discriminated union for zone targets based on mode
+export type ZoneTarget =
+  | { mode: "code"; startLine: number; endLine: number }
+  | { mode: "dom"; selector: string }
+  | { mode: "style"; selector: string; declaration: string }
+  | { mode: "network"; requestId: string }
+  | { mode: "timeline"; entryId: string }
+  | { mode: "commit"; hash: string }
+  | { mode: "dependency"; from: string; to: string };
+
+export interface InvestigationZone {
+  id: string;
+  mode: LocateMode;
+  kind: ZoneKind;
+  file?: string; // Required for mode: "code", optional otherwise
+  target: ZoneTarget;
 }
 
 export interface RootCausePhase {
