@@ -59,6 +59,49 @@ export async function validateFixChoice(
   return { correct: selectedOption?.correct === true };
 }
 
+/**
+ * Validates an evidence question answer server-side.
+ * Uses trimmed, case-insensitive comparison with acceptedForms.
+ */
+export async function validateEvidenceAnswer(
+  slug: string,
+  questionId: string,
+  answer: string
+): Promise<{ correct: boolean }> {
+  const entitlements = await getEntitlements();
+  const hasAccess = entitlements.hasAccelerator;
+
+  const incident = await getIncidentForValidation(slug, hasAccess);
+  if (!incident || !incident.evidenceQuestions) {
+    return { correct: false };
+  }
+
+  const question = incident.evidenceQuestions.find((q) => q.id === questionId);
+  if (!question) {
+    return { correct: false };
+  }
+
+  const normalizedAnswer = answer.trim().toLowerCase();
+  const normalizedExpected = question.answer.trim().toLowerCase();
+
+  // Check exact match
+  if (normalizedAnswer === normalizedExpected) {
+    return { correct: true };
+  }
+
+  // Check accepted forms
+  if (question.acceptedForms) {
+    const isAccepted = question.acceptedForms.some(
+      (form) => form.trim().toLowerCase() === normalizedAnswer
+    );
+    if (isAccepted) {
+      return { correct: true };
+    }
+  }
+
+  return { correct: false };
+}
+
 export async function getSolutionData(slug: string) {
   const entitlements = await getEntitlements();
   const hasAccess = entitlements.hasAccelerator;

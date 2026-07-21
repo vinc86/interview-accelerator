@@ -128,6 +128,10 @@ export default async function IncidentPage({
     files: incident.files,
     gitHistory: incident.gitHistory,
     findTheBug: incident.findTheBug,
+    investigationZones: incident.investigationZones,
+    maxFlags: incident.maxFlags,
+    evidenceQuestions: incident.evidenceQuestions,
+    causalChain: incident.causalChain,
     rootCause: incident.rootCause,
     fixChoice: incident.fixChoice,
   };
