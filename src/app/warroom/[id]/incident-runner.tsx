@@ -1951,33 +1951,84 @@ function BlockSelectionCodeViewer({
     });
   }, [lines, grammar, prismLang]);
 
-  // Detect block boundaries (simplified: look for function/class/if/for/while/useEffect patterns)
+  // Detect block boundaries — looks for enclosing scope (useEffect, function, callback, etc.)
   const getBlockBounds = (lineNumber: number): { start: number; end: number } => {
-    // Simple heuristic: find the enclosing scope by looking for matching braces
     const targetLine = lines[lineNumber - 1] || "";
 
-    // If line has opening brace, find matching close
-    if (targetLine.includes("{")) {
+    // Patterns that indicate the START of a block we want to capture
+    const blockPatterns = [
+      /^\s*(useEffect|useState|useMemo|useCallback|useRef)\s*\(/,
+      /^\s*(const|let|var)\s+\w+\s*=\s*(async\s*)?\(/,
+      /^\s*(const|let|var)\s+\w+\s*=\s*(async\s*)?function/,
+      /^\s*(async\s+)?function\s+\w+/,
+      /^\s*(if|for|while|switch)\s*\(/,
+      /^\s*try\s*\{/,
+    ];
+
+    // Check if current line starts a recognizable block
+    const startsBlock = blockPatterns.some(p => p.test(targetLine));
+
+    if (startsBlock || targetLine.includes("{")) {
       let braceCount = 0;
+      let foundFirstBrace = false;
       let start = lineNumber;
       let end = lineNumber;
 
       for (let i = lineNumber - 1; i < lines.length; i++) {
         const line = lines[i];
         for (const char of line) {
-          if (char === "{") braceCount++;
-          if (char === "}") braceCount--;
+          if (char === "{") {
+            braceCount++;
+            foundFirstBrace = true;
+          }
+          if (char === "}") {
+            braceCount--;
+          }
         }
-        if (braceCount === 0 && i > lineNumber - 1) {
+        if (foundFirstBrace && braceCount === 0) {
           end = i + 1;
           break;
         }
       }
 
-      return { start, end };
+      // Only return multi-line block if we actually found braces
+      if (foundFirstBrace && end > start) {
+        return { start, end };
+      }
     }
 
-    // Default: just the line itself
+    // Look backward for the start of an enclosing block
+    let enclosingStart = lineNumber;
+    let braceDepth = 0;
+
+    for (let i = lineNumber - 1; i >= 0; i--) {
+      const line = lines[i];
+      for (let j = line.length - 1; j >= 0; j--) {
+        if (line[j] === "}") braceDepth++;
+        if (line[j] === "{") {
+          if (braceDepth === 0) {
+            // Found our enclosing open brace
+            enclosingStart = i + 1;
+            // Now find the matching close
+            let innerCount = 1;
+            for (let k = i; k < lines.length; k++) {
+              const l = lines[k];
+              const startIdx = k === i ? l.indexOf("{") + 1 : 0;
+              for (let m = startIdx; m < l.length; m++) {
+                if (l[m] === "{") innerCount++;
+                if (l[m] === "}") innerCount--;
+                if (innerCount === 0) {
+                  return { start: enclosingStart, end: k + 1 };
+                }
+              }
+            }
+          }
+          braceDepth--;
+        }
+      }
+    }
+
+    // Default: just the single line
     return { start: lineNumber, end: lineNumber };
   };
 
@@ -2010,6 +2061,19 @@ function BlockSelectionCodeViewer({
   };
 
   const handleJunctionClick = (afterLine: number) => {
+    // Check if there's already a junction marker at this position
+    const existingJunction = flaggedZones.find(
+      (z) => z.file === filePath && z.startLine === afterLine && z.endLine === afterLine && z.kind === "missing"
+    );
+
+    if (existingJunction) {
+      // Remove the junction
+      setFlaggedZones((prev) =>
+        prev.filter((z) => !(z.file === filePath && z.startLine === afterLine && z.kind === "missing"))
+      );
+      return;
+    }
+
     if (flaggedZones.length >= maxFlags) return;
 
     // Add a junction marker (single line, kind: "missing")
@@ -2026,6 +2090,13 @@ function BlockSelectionCodeViewer({
     }
   };
 
+  const handleJunctionKeyDown = (e: React.KeyboardEvent, afterLine: number) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handleJunctionClick(afterLine);
+    }
+  };
+
   return (
     <div className="overflow-x-auto bg-terminal-bg">
       <pre className="p-4">
@@ -2039,24 +2110,44 @@ function BlockSelectionCodeViewer({
             const isMissing = flaggedZone?.kind === "missing";
             const canAddMore = flaggedZones.length < maxFlags;
 
+            // Check if there's a junction marker before this line
+            const hasJunctionBefore = lineNum > 1 && flaggedZones.some(
+              (z) => z.file === filePath && z.startLine === lineNum - 1 && z.endLine === lineNum - 1 && z.kind === "missing"
+            );
+
             return (
               <div key={lineNum}>
                 {/* Junction marker (between lines) */}
                 {lineNum > 1 && (
                   <button
                     onClick={() => handleJunctionClick(lineNum - 1)}
-                    className={`group flex h-2 w-full items-center transition-colors ${
-                      canAddMore ? "hover:bg-flag-suspect-bg/50" : ""
+                    onKeyDown={(e) => handleJunctionKeyDown(e, lineNum - 1)}
+                    className={`group flex h-3 w-full items-center transition-colors ${
+                      hasJunctionBefore
+                        ? "bg-flag-suspect-bg"
+                        : canAddMore || hasJunctionBefore
+                        ? "hover:bg-flag-suspect-bg/30"
+                        : ""
                     }`}
-                    disabled={!canAddMore}
-                    aria-label={`Add missing code marker after line ${lineNum - 1}`}
+                    disabled={!canAddMore && !hasJunctionBefore}
+                    aria-label={hasJunctionBefore ? `Remove missing code marker after line ${lineNum - 1}` : `Add missing code marker after line ${lineNum - 1}`}
+                    aria-pressed={hasJunctionBefore}
                   >
                     <span className="w-10 shrink-0" />
                     <span
-                      className={`h-px flex-1 transition-colors ${
-                        canAddMore ? "group-hover:bg-seam-marker" : ""
+                      className={`h-0.5 flex-1 transition-colors ${
+                        hasJunctionBefore
+                          ? "bg-seam-marker"
+                          : canAddMore
+                          ? "group-hover:bg-seam-marker/50"
+                          : ""
                       }`}
                     />
+                    {hasJunctionBefore && (
+                      <span className="shrink-0 pr-2 text-xs text-seam-marker font-medium">
+                        missing
+                      </span>
+                    )}
                   </button>
                 )}
 
