@@ -1,0 +1,413 @@
+{
+  "id": "race-condition-optimistic-ui",
+  "slug": "the-phantom-order",
+  "type": "warroom-incident",
+  "title": "The Phantom Order",
+  "summary": "A checkout page loses quantity updates. Users click + twice but only get +1, and sometimes the number reverts moments later.",
+  "level": "senior",
+  "durationMin": 20,
+  "tech": ["react", "state-management", "data-fetching"],
+  "free": false,
+  "createdAt": "2026-07-21",
+  "updatedAt": "2026-07-21",
+
+  "briefing": {
+    "severity": "high",
+    "reportedBy": "Support",
+    "environment": "Production",
+    "timeOfFirstReport": "Thursday 14:22 CET",
+    "summary": "Support tickets describe quantity adjustments in the shopping cart that appear to work, then silently revert. Clicking the + button twice in quick succession often results in only a +1 increase. Some users report the quantity jumping back to a lower number a moment after it looked correct.",
+    "customerReports": [
+      "\"I clicked + three times on the headphones but the cart still shows 1. Had to click really slowly for it to work.\" — ticket #4891",
+      "\"The quantity went from 2 to 3 to 4, then suddenly back to 3. I thought the page glitched.\" — ticket #4897"
+    ],
+    "whatWeKnow": [
+      "Issue emerged after last week's sprint deploy",
+      "Server logs show two PATCH requests arriving within 200ms, both carrying the same quantity value",
+      "Each request has a distinct request ID, ruling out network retry",
+      "The cart API is not rate-limited; both requests complete with 200 OK",
+      "Issue does not reproduce when clicking slowly (1+ second between clicks)"
+    ],
+    "mission": [
+      "Find the code responsible for the lost updates",
+      "Identify the root cause",
+      "Choose the fix that actually solves the problem"
+    ]
+  },
+
+  "hypothesis": {
+    "question": "Before we dive into the code, what is your gut telling you? What do you think is actually happening here?",
+    "options": [
+      {
+        "id": "a",
+        "text": "The API is throttling or deduplicating rapid requests",
+        "hypothesisDebrief": "The briefing explicitly rules this out: server logs show two requests arriving with distinct request IDs, both completing with 200 OK. Throttling would reject or queue the second request. The server is doing its job; the problem is upstream, in what the client sends."
+      },
+      {
+        "id": "b",
+        "text": "The click handler closes over a stale value and sends the same quantity twice",
+        "hypothesisDebrief": "Correct. The discriminating signal is in What We Know: both PATCH requests carry the same quantity value. If the handler captures qty at render time and the second click fires before the first response updates state, both requests send qty + 1 from the same base. The server faithfully sets the quantity each time, so the second request overwrites the first."
+      },
+      {
+        "id": "c",
+        "text": "React is batching the two setState calls into one render",
+        "hypothesisDebrief": "Batching affects when React re-renders, not what gets sent to the server. The logs show two separate PATCH requests reaching the backend with the same value. If the problem were client-side batching, you would see one request or two requests with different values. The server receiving identical values points to the request payload being computed from stale data."
+      },
+      {
+        "id": "d",
+        "text": "A network retry is re-sending the first request",
+        "hypothesisDebrief": "The briefing states each request has a distinct request ID. A retry would reuse the original request ID or show retry headers. Two distinct IDs means two intentional requests from the client code, not a transport-level retry."
+      }
+    ]
+  },
+
+  "files": [
+    {
+      "name": "CartItem.tsx",
+      "path": "src/components/CartItem.tsx",
+      "language": "typescript",
+      "content": "import { useState } from 'react';\nimport { updateCartItem } from '../api/cart';\nimport type { CartProduct } from '../types';\n\ninterface Props {\n  item: CartProduct;\n  onUpdate: () => void;\n}\n\nexport function CartItem({ item, onUpdate }: Props) {\n  const [qty, setQty] = useState(item.quantity);\n  const [isUpdating, setIsUpdating] = useState(false);\n\n  const handleIncrement = async () => {\n    const newQty = qty + 1;\n    setQty(newQty); // Optimistic update\n\n    setIsUpdating(true);\n    try {\n      const res = await updateCartItem(item.id, { quantity: newQty });\n      setQty(res.quantity); // Sync with server\n      onUpdate();\n    } catch (err) {\n      setQty(qty); // Rollback on error\n    } finally {\n      setIsUpdating(false);\n    }\n  };\n\n  const handleDecrement = async () => {\n    if (qty <= 1) return;\n    const newQty = qty - 1;\n    setQty(newQty);\n\n    setIsUpdating(true);\n    try {\n      const res = await updateCartItem(item.id, { quantity: newQty });\n      setQty(res.quantity);\n      onUpdate();\n    } catch (err) {\n      setQty(qty);\n    } finally {\n      setIsUpdating(false);\n    }\n  };\n\n  return (\n    <div className=\"cart-item\">\n      <img src={item.image} alt={item.name} className=\"cart-item-image\" />\n      <div className=\"cart-item-details\">\n        <h3>{item.name}</h3>\n        <p className=\"cart-item-price\">${item.price.toFixed(2)}</p>\n      </div>\n      <div className=\"cart-item-quantity\">\n        <button onClick={handleDecrement} disabled={isUpdating || qty <= 1}>\n          -\n        </button>\n        <span>{qty}</span>\n        <button onClick={handleIncrement} disabled={isUpdating}>\n          +\n        </button>\n      </div>\n    </div>\n  );\n}"
+    },
+    {
+      "name": "WishlistItem.tsx",
+      "path": "src/components/WishlistItem.tsx",
+      "language": "typescript",
+      "content": "import { useState, useRef, useCallback } from 'react';\nimport { updateWishlistPriority } from '../api/wishlist';\nimport type { WishlistProduct } from '../types';\n\ninterface Props {\n  item: WishlistProduct;\n  onUpdate: () => void;\n}\n\nexport function WishlistItem({ item, onUpdate }: Props) {\n  const [priority, setPriority] = useState(item.priority);\n  const [isUpdating, setIsUpdating] = useState(false);\n  const pendingRef = useRef<number | null>(null);\n  const abortRef = useRef<AbortController | null>(null);\n\n  const handleIncreasePriority = useCallback(async () => {\n    // Abort any in-flight request\n    if (abortRef.current) {\n      abortRef.current.abort();\n    }\n\n    // Use pending value if one exists, otherwise current state\n    const base = pendingRef.current ?? priority;\n    const newPriority = base + 1;\n\n    pendingRef.current = newPriority;\n    setPriority(newPriority);\n\n    const controller = new AbortController();\n    abortRef.current = controller;\n\n    setIsUpdating(true);\n    try {\n      const res = await updateWishlistPriority(\n        item.id,\n        { priority: newPriority },\n        controller.signal\n      );\n      setPriority(res.priority);\n      pendingRef.current = null;\n      onUpdate();\n    } catch (err) {\n      if ((err as Error).name !== 'AbortError') {\n        setPriority(priority);\n        pendingRef.current = null;\n      }\n    } finally {\n      setIsUpdating(false);\n    }\n  }, [item.id, priority, onUpdate]);\n\n  return (\n    <div className=\"wishlist-item\">\n      <img src={item.image} alt={item.name} className=\"wishlist-item-image\" />\n      <div className=\"wishlist-item-details\">\n        <h3>{item.name}</h3>\n        <p className=\"wishlist-item-price\">${item.price.toFixed(2)}</p>\n        <div className=\"wishlist-item-priority\">\n          <span>Priority: {priority}</span>\n          <button onClick={handleIncreasePriority} disabled={isUpdating}>\n            Bump\n          </button>\n        </div>\n      </div>\n    </div>\n  );\n}"
+    },
+    {
+      "name": "cart.ts",
+      "path": "src/api/cart.ts",
+      "language": "typescript",
+      "content": "import { api } from './client';\nimport type { CartProduct } from '../types';\n\nexport async function updateCartItem(\n  itemId: string,\n  data: { quantity: number }\n): Promise<CartProduct> {\n  const response = await api.patch(`/cart/${itemId}`, data);\n  return response.data;\n}\n\nexport async function removeCartItem(itemId: string): Promise<void> {\n  await api.delete(`/cart/${itemId}`);\n}\n\nexport async function getCart(): Promise<CartProduct[]> {\n  const response = await api.get('/cart');\n  return response.data;\n}"
+    }
+  ],
+
+  "gitHistory": {
+    "commits": [
+      {
+        "hash": "e7c3a1f",
+        "author": "D. Kowalski",
+        "date": "5 days ago",
+        "message": "perf: lazy-load product images in cart and wishlist",
+        "diff": "diff --git a/src/components/CartItem.tsx b/src/components/CartItem.tsx\n--- a/src/components/CartItem.tsx\n+++ b/src/components/CartItem.tsx\n@@ -45,7 +45,7 @@ export function CartItem({ item, onUpdate }: Props) {\n   return (\n     <div className=\"cart-item\">\n-      <img src={item.image} alt={item.name} className=\"cart-item-image\" />\n+      <img src={item.image} alt={item.name} className=\"cart-item-image\" loading=\"lazy\" />\n       <div className=\"cart-item-details\">"
+      },
+      {
+        "hash": "b2f8d4a",
+        "author": "L. Nguyen",
+        "date": "6 days ago",
+        "message": "feat: optimistic quantity updates for smoother UX",
+        "diff": "diff --git a/src/components/CartItem.tsx b/src/components/CartItem.tsx\n--- a/src/components/CartItem.tsx\n+++ b/src/components/CartItem.tsx\n@@ -13,16 +13,19 @@ export function CartItem({ item, onUpdate }: Props) {\n   const [isUpdating, setIsUpdating] = useState(false);\n \n   const handleIncrement = async () => {\n-    setIsUpdating(true);\n-    try {\n-      const res = await updateCartItem(item.id, { quantity: qty + 1 });\n-      setQty(res.quantity);\n-      onUpdate();\n-    } finally {\n-      setIsUpdating(false);\n-    }\n+    const newQty = qty + 1;\n+    setQty(newQty); // Optimistic update\n+\n+    setIsUpdating(true);\n+    try {\n+      const res = await updateCartItem(item.id, { quantity: newQty });\n+      setQty(res.quantity); // Sync with server\n+      onUpdate();\n+    } catch (err) {\n+      setQty(qty); // Rollback on error\n+    } finally {\n+      setIsUpdating(false);\n+    }\n   };"
+      },
+      {
+        "hash": "4a1e9c2",
+        "author": "D. Kowalski",
+        "date": "7 days ago",
+        "message": "fix: currency format in cart total respects locale",
+        "diff": "diff --git a/src/components/CartSummary.tsx b/src/components/CartSummary.tsx\n--- a/src/components/CartSummary.tsx\n+++ b/src/components/CartSummary.tsx\n@@ -12,7 +12,7 @@ export function CartSummary({ total, locale }: Props) {\n   return (\n     <div className=\"cart-summary\">\n       <span>Total:</span>\n-      <span>${total.toFixed(2)}</span>\n+      <span>{formatCurrency(total, locale)}</span>\n     </div>\n   );\n }"
+      },
+      {
+        "hash": "9f2b3e8",
+        "author": "R. Patel",
+        "date": "9 days ago",
+        "message": "refactor: extract WishlistItem into own file with abort support",
+        "diff": "diff --git a/src/components/WishlistItem.tsx b/src/components/WishlistItem.tsx\nnew file mode 100644\n--- /dev/null\n+++ b/src/components/WishlistItem.tsx\n@@ -0,0 +1,58 @@\n+import { useState, useRef, useCallback } from 'react';\n+import { updateWishlistPriority } from '../api/wishlist';\n+...\n+  const pendingRef = useRef<number | null>(null);\n+  const abortRef = useRef<AbortController | null>(null);\n+\n+  const handleIncreasePriority = useCallback(async () => {\n+    if (abortRef.current) {\n+      abortRef.current.abort();\n+    }\n+    const base = pendingRef.current ?? priority;\n+    const newPriority = base + 1;\n+    pendingRef.current = newPriority;\n+    ..."
+      },
+      {
+        "hash": "c8d2f7b",
+        "author": "L. Nguyen",
+        "date": "11 days ago",
+        "message": "chore: upgrade React to 18.3",
+        "diff": "diff --git a/package.json b/package.json\n--- a/package.json\n+++ b/package.json\n@@ -8,8 +8,8 @@\n   \"dependencies\": {\n-    \"react\": \"^18.2.0\",\n-    \"react-dom\": \"^18.2.0\",\n+    \"react\": \"^18.3.0\",\n+    \"react-dom\": \"^18.3.0\","
+      },
+      {
+        "hash": "a3b1c9e",
+        "author": "D. Kowalski",
+        "date": "13 days ago",
+        "message": "feat: add cart item removal with confirmation",
+        "diff": "diff --git a/src/components/CartItem.tsx b/src/components/CartItem.tsx\n--- a/src/components/CartItem.tsx\n+++ b/src/components/CartItem.tsx\n@@ -55,6 +55,12 @@ export function CartItem({ item, onUpdate }: Props) {\n         <button onClick={handleIncrement} disabled={isUpdating}>\n           +\n         </button>\n+        <button\n+          onClick={() => confirm('Remove?') && handleRemove()}\n+          className=\"cart-item-remove\"\n+        >\n+          Remove\n+        </button>\n       </div>"
+      }
+    ],
+    "blame": "src/components/CartItem.tsx\n─────────────────────────────────────────────────────────────────────────────\na3b1c9e  D. Kowalski  13 days ago   1│ import { useState } from 'react';\na3b1c9e  D. Kowalski  13 days ago   2│ import { updateCartItem } from '../api/cart';\na3b1c9e  D. Kowalski  13 days ago   3│ import type { CartProduct } from '../types';\na3b1c9e  D. Kowalski  13 days ago   4│\na3b1c9e  D. Kowalski  13 days ago   5│ interface Props {\na3b1c9e  D. Kowalski  13 days ago   6│   item: CartProduct;\na3b1c9e  D. Kowalski  13 days ago   7│   onUpdate: () => void;\na3b1c9e  D. Kowalski  13 days ago   8│ }\na3b1c9e  D. Kowalski  13 days ago   9│\na3b1c9e  D. Kowalski  13 days ago  10│ export function CartItem({ item, onUpdate }: Props) {\na3b1c9e  D. Kowalski  13 days ago  11│   const [qty, setQty] = useState(item.quantity);\na3b1c9e  D. Kowalski  13 days ago  12│   const [isUpdating, setIsUpdating] = useState(false);\na3b1c9e  D. Kowalski  13 days ago  13│\nb2f8d4a  L. Nguyen    6 days ago   14│   const handleIncrement = async () => {\nb2f8d4a  L. Nguyen    6 days ago   15│     const newQty = qty + 1;\nb2f8d4a  L. Nguyen    6 days ago   16│     setQty(newQty); // Optimistic update\nb2f8d4a  L. Nguyen    6 days ago   17│\nb2f8d4a  L. Nguyen    6 days ago   18│     setIsUpdating(true);\nb2f8d4a  L. Nguyen    6 days ago   19│     try {\nb2f8d4a  L. Nguyen    6 days ago   20│       const res = await updateCartItem(item.id, { quantity: newQty });\nb2f8d4a  L. Nguyen    6 days ago   21│       setQty(res.quantity); // Sync with server\nb2f8d4a  L. Nguyen    6 days ago   22│       onUpdate();\nb2f8d4a  L. Nguyen    6 days ago   23│     } catch (err) {\nb2f8d4a  L. Nguyen    6 days ago   24│       setQty(qty); // Rollback on error\nb2f8d4a  L. Nguyen    6 days ago   25│     } finally {\nb2f8d4a  L. Nguyen    6 days ago   26│       setIsUpdating(false);\nb2f8d4a  L. Nguyen    6 days ago   27│     }\nb2f8d4a  L. Nguyen    6 days ago   28│   };\na3b1c9e  D. Kowalski  13 days ago  29│\nb2f8d4a  L. Nguyen    6 days ago   30│   const handleDecrement = async () => {\nb2f8d4a  L. Nguyen    6 days ago   31│     if (qty <= 1) return;\nb2f8d4a  L. Nguyen    6 days ago   32│     const newQty = qty - 1;\nb2f8d4a  L. Nguyen    6 days ago   33│     setQty(newQty);\nb2f8d4a  L. Nguyen    6 days ago   34│\nb2f8d4a  L. Nguyen    6 days ago   35│     setIsUpdating(true);\nb2f8d4a  L. Nguyen    6 days ago   36│     try {\nb2f8d4a  L. Nguyen    6 days ago   37│       const res = await updateCartItem(item.id, { quantity: newQty });\nb2f8d4a  L. Nguyen    6 days ago   38│       setQty(res.quantity);\nb2f8d4a  L. Nguyen    6 days ago   39│       onUpdate();\nb2f8d4a  L. Nguyen    6 days ago   40│     } catch (err) {\nb2f8d4a  L. Nguyen    6 days ago   41│       setQty(qty);\nb2f8d4a  L. Nguyen    6 days ago   42│     } finally {\nb2f8d4a  L. Nguyen    6 days ago   43│       setIsUpdating(false);\nb2f8d4a  L. Nguyen    6 days ago   44│     }\nb2f8d4a  L. Nguyen    6 days ago   45│   };\na3b1c9e  D. Kowalski  13 days ago  46│\ne7c3a1f  D. Kowalski   5 days ago  47│   return (\ne7c3a1f  D. Kowalski   5 days ago  48│     <div className=\"cart-item\">\ne7c3a1f  D. Kowalski   5 days ago  49│       <img src={item.image} alt={item.name} className=\"cart-item-image\" loading=\"lazy\" />\na3b1c9e  D. Kowalski  13 days ago  50│       <div className=\"cart-item-details\">\na3b1c9e  D. Kowalski  13 days ago  51│         <h3>{item.name}</h3>\na3b1c9e  D. Kowalski  13 days ago  52│         <p className=\"cart-item-price\">${item.price.toFixed(2)}</p>\na3b1c9e  D. Kowalski  13 days ago  53│       </div>\na3b1c9e  D. Kowalski  13 days ago  54│       <div className=\"cart-item-quantity\">\na3b1c9e  D. Kowalski  13 days ago  55│         <button onClick={handleDecrement} disabled={isUpdating || qty <= 1}>\na3b1c9e  D. Kowalski  13 days ago  56│           -\na3b1c9e  D. Kowalski  13 days ago  57│         </button>\na3b1c9e  D. Kowalski  13 days ago  58│         <span>{qty}</span>\na3b1c9e  D. Kowalski  13 days ago  59│         <button onClick={handleIncrement} disabled={isUpdating}>\na3b1c9e  D. Kowalski  13 days ago  60│           +\na3b1c9e  D. Kowalski  13 days ago  61│         </button>\na3b1c9e  D. Kowalski  13 days ago  62│       </div>\na3b1c9e  D. Kowalski  13 days ago  63│     </div>\na3b1c9e  D. Kowalski  13 days ago  64│   );\na3b1c9e  D. Kowalski  13 days ago  65│ }",
+    "blameData": {
+      "src/components/CartItem.tsx": [
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "b2f8d4a", "author": "L. Nguyen", "date": "6d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "e7c3a1f", "author": "D. Kowalski", "date": "5d ago" },
+        { "hash": "e7c3a1f", "author": "D. Kowalski", "date": "5d ago" },
+        { "hash": "e7c3a1f", "author": "D. Kowalski", "date": "5d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" },
+        { "hash": "a3b1c9e", "author": "D. Kowalski", "date": "13d ago" }
+      ],
+      "src/components/WishlistItem.tsx": [
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" },
+        { "hash": "9f2b3e8", "author": "R. Patel", "date": "9d ago" }
+      ]
+    }
+  },
+
+  "findTheBug": {
+    "zones": [
+      {
+        "id": "optimistic-setqty",
+        "file": "src/components/CartItem.tsx",
+        "startLine": 15,
+        "endLine": 16,
+        "problemType": "wrong-code"
+      },
+      {
+        "id": "api-call-stale-closure",
+        "file": "src/components/CartItem.tsx",
+        "startLine": 20,
+        "endLine": 20,
+        "problemType": "wrong-code"
+      },
+      {
+        "id": "server-overwrite",
+        "file": "src/components/CartItem.tsx",
+        "startLine": 21,
+        "endLine": 21,
+        "problemType": "wrong-code"
+      }
+    ],
+    "scoring": {
+      "pointsPerZone": 15,
+      "pointsForType": 10,
+      "bonusAllFound": 10
+    }
+  },
+
+  "rootCause": {
+    "question": "So, you have seen the code. Walk me through the mechanism. What exactly is causing the lost increment?",
+    "options": [
+      {
+        "id": "a",
+        "text": "The API is last-write-wins: when both requests send qty=2, the server sets 2 twice instead of incrementing to 3."
+      },
+      {
+        "id": "b",
+        "text": "Each handler captures qty at render time. A second click before re-render sends the same base value, and the server response overwrites the optimistic +2 with +1."
+      },
+      {
+        "id": "c",
+        "text": "React batches rapid setQty calls into a single state update, so only one increment happens."
+      },
+      {
+        "id": "d",
+        "text": "The catch block rolls back to the stale qty from the closure, discarding the second increment."
+      }
+    ],
+    "correctIndex": 1,
+    "points": 25
+  },
+
+  "fixChoice": {
+    "question": "Here are three patches the team proposed. Which one would you approve, and why?",
+    "options": [
+      {
+        "id": "a",
+        "label": "A",
+        "diff": " const handleIncrement = async () => {\n-  const newQty = qty + 1;\n-  setQty(newQty);\n+  // Cancel any in-flight request\n+  if (abortRef.current) abortRef.current.abort();\n \n+  const newQty = qty + 1;\n+  setQty(newQty);\n+\n+  const controller = new AbortController();\n+  abortRef.current = controller;\n   setIsUpdating(true);\n   try {\n-    const res = await updateCartItem(item.id, { quantity: newQty });\n+    const res = await updateCartItem(item.id, { quantity: newQty }, controller.signal);\n     setQty(res.quantity);\n     onUpdate();\n   } catch (err) {\n-    setQty(qty);\n+    if ((err as Error).name !== 'AbortError') setQty(qty);\n   } finally {\n     setIsUpdating(false);\n   }\n };",
+        "correct": false
+      },
+      {
+        "id": "b",
+        "label": "B",
+        "diff": "+import { useRef } from 'react';\n \n export function CartItem({ item, onUpdate }: Props) {\n   const [qty, setQty] = useState(item.quantity);\n   const [isUpdating, setIsUpdating] = useState(false);\n+  const pendingRef = useRef<number | null>(null);\n+  const abortRef = useRef<AbortController | null>(null);\n \n   const handleIncrement = async () => {\n-    const newQty = qty + 1;\n-    setQty(newQty);\n+    if (abortRef.current) abortRef.current.abort();\n+\n+    const base = pendingRef.current ?? qty;\n+    const newQty = base + 1;\n+    pendingRef.current = newQty;\n+    setQty(newQty);\n+\n+    const controller = new AbortController();\n+    abortRef.current = controller;\n \n     setIsUpdating(true);\n     try {\n-      const res = await updateCartItem(item.id, { quantity: newQty });\n-      setQty(res.quantity);\n+      const res = await updateCartItem(item.id, { quantity: newQty }, controller.signal);\n+      setQty(res.quantity);\n+      pendingRef.current = null;\n       onUpdate();\n     } catch (err) {\n-      setQty(qty);\n+      if ((err as Error).name !== 'AbortError') {\n+        setQty(qty);\n+        pendingRef.current = null;\n+      }\n     } finally {\n       setIsUpdating(false);\n     }\n   };",
+        "correct": true
+      },
+      {
+        "id": "c",
+        "label": "C",
+        "diff": "+import debounce from 'lodash/debounce';\n+import { useMemo } from 'react';\n \n export function CartItem({ item, onUpdate }: Props) {\n   const [qty, setQty] = useState(item.quantity);\n   const [isUpdating, setIsUpdating] = useState(false);\n \n-  const handleIncrement = async () => {\n+  const syncToServer = useMemo(() => debounce(async (newQty: number) => {\n+    setIsUpdating(true);\n+    try {\n+      const res = await updateCartItem(item.id, { quantity: newQty });\n+      setQty(res.quantity);\n+      onUpdate();\n+    } catch (err) {\n+      setQty(item.quantity);\n+    } finally {\n+      setIsUpdating(false);\n+    }\n+  }, 300), [item.id, onUpdate]);\n+\n+  const handleIncrement = () => {\n     const newQty = qty + 1;\n     setQty(newQty);\n-\n-    setIsUpdating(true);\n-    try {\n-      const res = await updateCartItem(item.id, { quantity: newQty });\n-      setQty(res.quantity);\n-      onUpdate();\n-    } catch (err) {\n-      setQty(qty);\n-    } finally {\n-      setIsUpdating(false);\n-    }\n+    syncToServer(newQty);\n   };",
+        "correct": false
+      }
+    ],
+    "points": 20
+  },
+
+  "solution": {
+    "rootCause": "The handler computes newQty from the render-time value of qty. If the user clicks + twice before the first PATCH completes, both clicks read the same base (e.g., qty=1) and both send quantity=2. The second server response then overwrites the optimistic qty=3 with 2.",
+    "explanation": "This is a classic lost-update race condition. Each invocation of handleIncrement captures qty via closure at the moment React rendered the component. The functional updater setQty(newQty) updates local state correctly for the UI, but the API call still reads the stale newQty from that same closure.\n\nWhen click 1 fires:\n- qty is 1\n- newQty = 2, setQty(2) runs, UI shows 2\n- PATCH /cart/:id with quantity=2 is sent\n\nWhen click 2 fires (before click 1's response):\n- qty is still 1 in the closure (React hasn't re-rendered yet)\n- newQty = 2 again, setQty(2) is a no-op\n- PATCH with quantity=2 is sent again\n\nServer receives two requests for quantity=2. It sets 2, then sets 2 again. The response from the slower request arrives last and calls setQty(2), overwriting whatever the UI showed.\n\nThe fix requires tracking the pending optimistic value in a ref (so it survives across the async gap) and aborting in-flight requests when a new one starts. WishlistItem.tsx already does this correctly.",
+    "before": "const handleIncrement = async () => {\n  const newQty = qty + 1;\n  setQty(newQty); // Optimistic update\n\n  setIsUpdating(true);\n  try {\n    const res = await updateCartItem(item.id, { quantity: newQty });\n    setQty(res.quantity); // Sync with server\n    onUpdate();\n  } catch (err) {\n    setQty(qty); // Rollback on error\n  } finally {\n    setIsUpdating(false);\n  }\n};",
+    "after": "const pendingRef = useRef<number | null>(null);\nconst abortRef = useRef<AbortController | null>(null);\n\nconst handleIncrement = async () => {\n  if (abortRef.current) abortRef.current.abort();\n\n  const base = pendingRef.current ?? qty;\n  const newQty = base + 1;\n  pendingRef.current = newQty;\n  setQty(newQty);\n\n  const controller = new AbortController();\n  abortRef.current = controller;\n\n  setIsUpdating(true);\n  try {\n    const res = await updateCartItem(item.id, { quantity: newQty }, controller.signal);\n    setQty(res.quantity);\n    pendingRef.current = null;\n    onUpdate();\n  } catch (err) {\n    if ((err as Error).name !== 'AbortError') {\n      setQty(qty);\n      pendingRef.current = null;\n    }\n  } finally {\n    setIsUpdating(false);\n  }\n};"
+  },
+
+  "postMortem": {
+    "incidentSummary": "On Thursday at 14:22 CET, Support escalated tickets about shopping cart quantities reverting after rapid button clicks. Server logs confirmed two PATCH requests arriving with identical quantity values within 200ms. The issue affected any user who clicked the quantity buttons faster than network round-trip time.",
+    "timeline": [
+      { "time": "14:22", "event": "Support escalates ticket #4891 describing lost quantity updates" },
+      { "time": "14:35", "event": "Engineering reviews server logs, sees duplicate quantity values" },
+      { "time": "14:50", "event": "Reproduced locally by clicking + twice quickly" },
+      { "time": "15:15", "event": "Root cause identified: stale closure in handleIncrement" },
+      { "time": "15:45", "event": "Fix deployed using pending ref and AbortController pattern" },
+      { "time": "16:00", "event": "Support confirms resolution with reporting customers" }
+    ],
+    "rootCause": "The handleIncrement function captured qty at render time. Rapid clicks before React re-rendered meant both invocations read the same base value and sent identical PATCH payloads. The server processed both as absolute writes (last-write-wins), and the final response overwrote the optimistic increment.",
+    "impact": [
+      "Users affected: unknown (not tracked), but multiple tickets in 24h",
+      "Duration: 6 days since optimistic UI feature shipped",
+      "Workaround: click slowly, one second between clicks"
+    ],
+    "resolution": "Added a pending ref to track the in-flight optimistic value, so each click increments from the pending value rather than the render-time state. Added AbortController to cancel stale requests, preventing old responses from overwriting newer optimistic state.",
+    "prevention": [
+      "Code review checklist: any async handler reading state must account for stale closures",
+      "Lint rule: warn when await appears in a handler that references state without a ref",
+      "Document the pending-ref pattern in team wiki under optimistic UI",
+      "Add integration test: rapid-click cart quantity stress test"
+    ],
+    "pattern": "This is the **stale closure in async handler** pattern, a specialization of the lost-update race. It appears anywhere you optimistically update UI and then send an async request that reads the pre-update value. You will meet the same bug in: (1) like/unlike toggles that fire rapidly, (2) form autosave that captures field values at keydown, (3) drag-and-drop reordering that sends position before the previous move completes, (4) any increment/decrement counter backed by a server. The question to ask in code review: \"If this handler fires twice before the first await returns, what value does the second call send?\"",
+    "whatYouCouldHaveNoticed": [
+      "\"What We Know\" stated: server logs show two PATCH requests with the same quantity value. If the UI incremented twice and the server received the same number twice, the client is sending stale data. That narrows the search to where the request payload is computed.",
+      "WishlistItem.tsx uses a pendingRef and AbortController; CartItem.tsx does not. Asymmetry between sibling components doing the same job is a code-review smell. The wishlist pattern exists because someone already solved this problem.",
+      "The commit message \"optimistic quantity updates for smoother UX\" tells you exactly what changed. Optimistic UI without serialization is a known footgun; seeing the word \"optimistic\" in a recent commit should trigger the question \"how do rapid actions serialize?\""
+    ],
+    "whyPlausibleFixesFail": [
+      {
+        "option": "AbortController only (Fix option A)",
+        "reason": "Aborting the in-flight request prevents the old response from overwriting state, but the second click still reads the stale qty from the closure. You send quantity=2 twice, abort the first, and the second completes with 2. The user clicked twice and got +1. The pending ref is what fixes the payload; the abort is defense-in-depth."
+      },
+      {
+        "option": "Debounce clicks (Fix option C)",
+        "reason": "Debouncing delays the API call until the user stops clicking, then sends one request with the final local qty. But if the user clicks +, waits 301ms, then clicks + again, you still have two requests that can race. Debounce also adds latency that users perceive as lag. It masks the symptom under slow clicking but does not fix the closure bug."
+      },
+      {
+        "option": "React batches setState calls (Root cause option C)",
+        "reason": "React 18 does batch state updates, but batching affects when React re-renders, not what the server receives. The logs show two PATCH requests reaching the server with the same value. If the problem were local batching, the server would see one request or two requests with different values. The server sees identical payloads, so the bug is in payload computation, not in React's scheduler."
+      },
+      {
+        "option": "Catch block rolls back to stale qty (Root cause option D)",
+        "reason": "The catch block does reference the stale qty, and that is a secondary bug (the rollback could overwrite a newer optimistic value). But the primary symptom is lost increments, not incorrect rollbacks. The catch block only runs on error; normal requests return 200 OK, so the catch path is not exercised in the reported scenario."
+      },
+      {
+        "option": "API is last-write-wins (Root cause option A)",
+        "reason": "The API is indeed last-write-wins, but that is correct behavior for a PATCH that sets an absolute quantity. The bug is not in the server accepting the value; the bug is in the client sending the wrong value. Changing the API to increment-by-delta would require backend changes and still leave the client vulnerable to out-of-order responses."
+      }
+    ],
+    "transferCheck": {
+      "code": "const [isLiked, setIsLiked] = useState(false);\n\nconst handleToggleLike = async () => {\n  const newValue = !isLiked;\n  setIsLiked(newValue); // Optimistic\n\n  try {\n    await api.patch(`/posts/${postId}/like`, { liked: newValue });\n  } catch {\n    setIsLiked(isLiked); // Rollback\n  }\n};",
+      "language": "typescript",
+      "question": "A user double-taps the like button. What happens?",
+      "options": [
+        "Both taps read isLiked=false, both send liked=true, like count ends at +1",
+        "React batches the two setIsLiked calls, so only one toggle happens",
+        "The second tap correctly reads isLiked=true and sends liked=false"
+      ],
+      "correctIndex": 0,
+      "explanation": "Same pattern: the second tap fires before React re-renders, so it captures isLiked=false from the closure. Both requests send liked=true. The server receives two \"like\" requests and the final state is liked, not unliked. The user tapped twice expecting a toggle, but the like stuck. The fix is the same: track the pending value in a ref, or disable the button while a request is in flight."
+    },
+    "interviewQuestions": [
+      "What is a stale closure, and how does it cause bugs in async handlers?",
+      "How do you implement optimistic UI that handles rapid user actions correctly?",
+      "When would you use a ref instead of state in a React component?"
+    ],
+    "tellingTheStory": "Support flagged tickets about cart quantities reverting after rapid clicks. The key clue was in the server logs: two PATCH requests arrived within 200ms, both carrying the same quantity value. That ruled out network retries (distinct request IDs) and server throttling (both returned 200 OK). If the UI showed +2 but the server received the same number twice, the client was computing the payload from stale data. I found handleIncrement capturing qty at render time. The optimistic setQty updated the UI, but the PATCH payload was already computed from the closure's snapshot. Click 1 sent qty=2, click 2 sent qty=2 again before React re-rendered. The sibling file WishlistItem.tsx already solved this with a pendingRef and AbortController. The fix was to adopt that pattern: track the pending optimistic value in a ref so each click increments from the latest value, and abort in-flight requests so stale responses do not overwrite newer state. The general lesson: any async handler that reads state needs to account for the async gap. Ask yourself what value the second call sends if it fires before the first await returns."
+  }
+}
