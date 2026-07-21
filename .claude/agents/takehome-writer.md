@@ -70,7 +70,7 @@ plausible: written by a competent dev under deadline, not a bug hunt. Complexity
 budget per the quality bar: every line serves realism or the teaching point.
 
 **Never hallucinate.** Starter code compiles and runs. Any API used exists and is
-verified against Tier 1-2 sources (quality bar section 3). No invented library methods.
+verified against Tier 1-2 sources (quality bar §3). No invented library methods.
 
 **The defense round is part of the assignment, not an afterthought.** The brief ends
 by directing the candidate to the defense round with the interviewer prompt (brief +

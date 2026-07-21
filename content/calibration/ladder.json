@@ -5,24 +5,24 @@
   "description": "5 progressively harder questions to find your breaking point",
   "free": true,
   "createdAt": "2026-07-16",
-  "updatedAt": "2026-07-16",
+  "updatedAt": "2026-07-20",
   "rungs": [
     {
       "rung": 1,
       "title": "Event Loop Basics",
       "difficulty": "junior",
-      "prompt": "What will be logged first?",
+      "prompt": "What will be logged first?\n\n```js\nconsole.log('start');\n\nsetTimeout(() => console.log('timeout'), 0);\n\nPromise.resolve().then(() => console.log('promise'));\n\nconsole.log('end');\n```",
       "options": [
-        { "id": "a", "label": "setTimeout callback", "isCorrect": false },
-        { "id": "b", "label": "Promise.then callback", "isCorrect": true },
-        { "id": "c", "label": "They run in parallel", "isCorrect": false }
+        { "id": "a", "label": "timeout", "isCorrect": false },
+        { "id": "b", "label": "promise", "isCorrect": false },
+        { "id": "c", "label": "start", "isCorrect": true }
       ]
     },
     {
       "rung": 2,
       "title": "Closure Behavior",
       "difficulty": "junior",
-      "prompt": "After the loop, what does arr[0]() return?",
+      "prompt": "What does `arr[0]()` return?\n\n```js\nconst arr = [];\nfor (var i = 0; i < 3; i++) {\n  arr.push(() => i);\n}\n// loop complete, now call:\narr[0]();\n```",
       "options": [
         { "id": "a", "label": "0", "isCorrect": false },
         { "id": "b", "label": "3", "isCorrect": true },
@@ -33,33 +33,33 @@
       "rung": 3,
       "title": "React Re-render",
       "difficulty": "mid",
-      "prompt": "Why does this component re-render infinitely?",
+      "prompt": "This component re-renders infinitely. Why?\n\n```tsx\nfunction UserList() {\n  const [users, setUsers] = useState([]);\n\n  useEffect(() => {\n    fetch('/api/users')\n      .then(r => r.json())\n      .then(setUsers);\n  }, [users]);\n\n  return <ul>{users.map(u => <li key={u.id}>{u.name}</li>)}</ul>;\n}\n```",
       "options": [
-        { "id": "a", "label": "Missing dependency in useEffect", "isCorrect": false },
-        { "id": "b", "label": "Object reference changes on every render", "isCorrect": true },
-        { "id": "c", "label": "State is mutated directly", "isCorrect": false }
+        { "id": "a", "label": "fetch() is called on every render", "isCorrect": false },
+        { "id": "b", "label": "users array reference changes after setUsers, triggering the effect again", "isCorrect": true },
+        { "id": "c", "label": "setUsers mutates the existing array instead of replacing it", "isCorrect": false }
       ]
     },
     {
       "rung": 4,
       "title": "Memory Leak Pattern",
       "difficulty": "senior",
-      "prompt": "Which pattern causes memory leaks in this subscription code?",
+      "prompt": "This code leaks memory over time. What's missing?\n\n```tsx\nfunction LivePrice({ symbol }) {\n  const [price, setPrice] = useState(null);\n\n  useEffect(() => {\n    const ws = new WebSocket(`wss://prices/${symbol}`);\n    ws.onmessage = (e) => setPrice(JSON.parse(e.data).price);\n  }, [symbol]);\n\n  return <span>${price}</span>;\n}\n```",
       "options": [
-        { "id": "a", "label": "Event listener not removed on unmount", "isCorrect": true },
-        { "id": "b", "label": "Closure captures too much context", "isCorrect": false },
-        { "id": "c", "label": "WeakMap should be used instead of Map", "isCorrect": false }
+        { "id": "a", "label": "WebSocket is not closed on unmount or symbol change", "isCorrect": true },
+        { "id": "b", "label": "price should be stored in useRef to avoid re-renders", "isCorrect": false },
+        { "id": "c", "label": "JSON.parse creates objects that accumulate in memory", "isCorrect": false }
       ]
     },
     {
       "rung": 5,
       "title": "Concurrent Rendering",
       "difficulty": "senior",
-      "prompt": "Why might this component show stale data with concurrent features?",
+      "prompt": "With React 18 concurrent features, this component occasionally shows stale data. Why?\n\n```tsx\nconst store = { value: 0, listeners: new Set() };\n\nfunction useStore() {\n  const [, forceUpdate] = useState({});\n  useEffect(() => {\n    const cb = () => forceUpdate({});\n    store.listeners.add(cb);\n    return () => store.listeners.delete(cb);\n  }, []);\n  return store.value;\n}\n\nfunction Counter() {\n  const value = useStore();\n  return <button onClick={() => {\n    store.value++;\n    store.listeners.forEach(cb => cb());\n  }}>{value}</button>;\n}\n```",
       "options": [
-        { "id": "a", "label": "Missing Suspense boundary", "isCorrect": false },
-        { "id": "b", "label": "External store not useSyncExternalStore-aware", "isCorrect": true },
-        { "id": "c", "label": "useTransition timeout too short", "isCorrect": false }
+        { "id": "a", "label": "forceUpdate with {} creates a new object each time, breaking memoization", "isCorrect": false },
+        { "id": "b", "label": "External store reads during render can tear without useSyncExternalStore", "isCorrect": true },
+        { "id": "c", "label": "useEffect runs after paint, so the initial value is always stale", "isCorrect": false }
       ]
     }
   ]

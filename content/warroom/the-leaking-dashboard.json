@@ -88,8 +88,7 @@
         "author": "Marcus Johnson",
         "date": "8 days ago",
         "message": "feat: add real-time updates to analytics dashboard",
-        "isCulprit": true,
-        "diff": "diff --git a/src/components/Dashboard.tsx b/src/components/Dashboard.tsx\n--- a/src/components/Dashboard.tsx\n+++ b/src/components/Dashboard.tsx\n@@ -1,15 +1,22 @@\n import { useState, useEffect } from 'react';\n+import { analyticsService } from '../services/analytics';\n\n export function Dashboard() {\n   const [metrics, setMetrics] = useState<Metrics | null>(null);\n   const [isLoading, setIsLoading] = useState(true);\n\n   useEffect(() => {\n-    fetch('/api/metrics')\n-      .then(res => res.json())\n-      .then(setMetrics);\n+    // Subscribe to real-time updates\n+    analyticsService.subscribe((data) => {\n+      setMetrics(data);\n+      setIsLoading(false);\n+    });\n+\n+    // Initial fetch\n+    analyticsService.fetch().then(setMetrics);\n   }, []);"
+                "diff": "diff --git a/src/components/Dashboard.tsx b/src/components/Dashboard.tsx\n--- a/src/components/Dashboard.tsx\n+++ b/src/components/Dashboard.tsx\n@@ -1,15 +1,22 @@\n import { useState, useEffect } from 'react';\n+import { analyticsService } from '../services/analytics';\n\n export function Dashboard() {\n   const [metrics, setMetrics] = useState<Metrics | null>(null);\n   const [isLoading, setIsLoading] = useState(true);\n\n   useEffect(() => {\n-    fetch('/api/metrics')\n-      .then(res => res.json())\n-      .then(setMetrics);\n+    // Subscribe to real-time updates\n+    analyticsService.subscribe((data) => {\n+      setMetrics(data);\n+      setIsLoading(false);\n+    });\n+\n+    // Initial fetch\n+    analyticsService.fetch().then(setMetrics);\n   }, []);"
       },
       {
         "hash": "91c7b3f",

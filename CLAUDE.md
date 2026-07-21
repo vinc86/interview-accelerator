@@ -1,5 +1,3 @@
-@AGENTS.md
-
 # CLAUDE.md — become.dev · Interview Accelerator
 
 Solo developer (Vinz). The launch product is the **Interview Accelerator**: senior
@@ -170,10 +168,14 @@ of YOUR fix expanded first; pattern + whatYouCouldHaveNoticed always expanded) �
   reserved for NON-TEXT accents via `--primary-accent`. Interactive fills use
   `--primary` with `--on-primary` text; never white text on `#ff4400` in light mode.
 - Semantic colors never mix with brand: correct = green, diffs = red/green, War
-  Room identity = red-tinted badge. Suspicion/selection pre-reveal = amber-brand.
-- Warm stone neutrals; dark mode default. War Room readability: body text uses the
-  softened secondary tone on #121211-class backgrounds, reading columns ~620px,
-  compact CTAs (never full-width bars), progressive disclosure in briefings.
+  Room identity = red-tinted badge. Suspicion/selection pre-reveal uses the
+  `--flag-suspect-*` tokens (amber-brand), never green/red before the reveal.
+  Debrief outcomes: hit = success, near miss = amber (partial insight, not an
+  error), red herring = neutral (not a fault).
+- Warm stone neutrals; dark mode default. Dark is deliberately NOT near-black:
+  background and body text are softened (about 13:1, not 19:1) to stay readable in
+  long sessions. War Room readability: reading columns ~620px, compact CTAs (never
+  full-width bars), progressive disclosure in briefings.
 - Typography: Poppins headings (500 only), DM Sans body, JetBrains Mono code.
 - WCAG 2.2 hard requirement: visible focus, keyboard paths for everything including
   line flagging, `prefers-reduced-motion`, state conveyed by text as well as color.

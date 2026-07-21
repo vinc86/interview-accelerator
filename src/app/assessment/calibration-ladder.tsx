@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Card, Badge } from "@/components";
+import { Button, Card, Badge, Markdown } from "@/components";
 import type { CalibrationLadderRung } from "@/types/content";
 
 interface CalibrationLadderProps {
@@ -203,10 +203,12 @@ export function CalibrationLadder({ rungs }: CalibrationLadderProps) {
           <Badge>{rung.difficulty}</Badge>
         </div>
 
-        <h3 className="mb-2 font-display text-lg text-text-primary">
+        <h3 className="mb-4 font-display text-lg text-text-primary">
           {rung.title}
         </h3>
-        <p className="mb-6 text-text-secondary">{rung.prompt}</p>
+        <div className="mb-6">
+          <Markdown>{rung.prompt}</Markdown>
+        </div>
 
         <div className="space-y-3">
           {rung.options.map((option) => {

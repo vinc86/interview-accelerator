@@ -1,12 +1,52 @@
 "use server";
 
-import { getIncidentPhaseData } from "@/lib/content";
+import { getIncidentPhaseData, getIncidentForValidation } from "@/lib/content";
 import { getDevEntitlements } from "@/lib/dev-auth";
 import { createClient } from "@/lib/supabase/server";
 import type { WarRoomIncident } from "@/types/content";
 import type { IncidentCompletion } from "@/lib/incident-progress";
 
 const DEV_MODE = process.env.NODE_ENV === "development";
+
+/**
+ * Validates a root cause answer server-side.
+ * Returns whether the selected option is correct without exposing the answer.
+ */
+export async function validateDiagnosis(
+  slug: string,
+  selectedOptionId: string
+): Promise<{ correct: boolean }> {
+  const devEntitlements = getDevEntitlements();
+  const hasAccess = devEntitlements?.hasAccelerator ?? false;
+
+  const incident = await getIncidentForValidation(slug, hasAccess);
+  if (!incident) {
+    return { correct: false };
+  }
+
+  const correctOption = incident.rootCause.options[incident.rootCause.correctIndex];
+  return { correct: correctOption?.id === selectedOptionId };
+}
+
+/**
+ * Validates a fix choice answer server-side.
+ * Returns whether the selected option is correct without exposing the answer.
+ */
+export async function validateFixChoice(
+  slug: string,
+  selectedOptionId: string
+): Promise<{ correct: boolean }> {
+  const devEntitlements = getDevEntitlements();
+  const hasAccess = devEntitlements?.hasAccelerator ?? false;
+
+  const incident = await getIncidentForValidation(slug, hasAccess);
+  if (!incident) {
+    return { correct: false };
+  }
+
+  const selectedOption = incident.fixChoice.options.find((o) => o.id === selectedOptionId);
+  return { correct: selectedOption?.correct === true };
+}
 
 export async function getSolutionData(slug: string) {
   const devEntitlements = getDevEntitlements();

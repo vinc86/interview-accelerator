@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Badge } from "@/components";
 import { isDevMode, getDevEntitlements } from "@/lib/dev-auth";
 import { getIncident } from "@/lib/content";
 import { IncidentRunner } from "./incident-runner";
@@ -144,9 +143,6 @@ export default async function IncidentPage({
 
       <header className="mb-8 border-b border-border-default pb-8">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded bg-danger-soft font-mono text-xs text-danger">
-            A
-          </span>
           {(() => {
             const levelStyle = getLevelStyle(incident.level);
             return (

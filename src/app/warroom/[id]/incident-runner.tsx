@@ -17,7 +17,7 @@ import { ConceptDiscoveryToast } from "@/components/concept-discovery-toast";
 import { getConceptsForIncident, type TechConcept } from "@/lib/concepts";
 import { discoverConcepts } from "@/lib/discovered-concepts";
 import { saveIncidentCompletion, type FlaggedLine } from "@/lib/incident-progress";
-import { getSolutionData, getIncidentBenchmarkStats, type BenchmarkStats } from "./actions";
+import { getSolutionData, getIncidentBenchmarkStats, validateDiagnosis, validateFixChoice, type BenchmarkStats } from "./actions";
 import type {
   WarRoomIncident,
   IncidentFile,
@@ -25,7 +25,6 @@ import type {
   IncidentPostMortem,
   GitCommit,
   BuggyZone,
-  BlameData,
   BlameLineInfo,
 } from "@/types/content";
 
@@ -60,10 +59,12 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
   // Root cause state
   const [selectedCause, setSelectedCause] = useState<string | null>(null);
   const [causeSubmitted, setCauseSubmitted] = useState(false);
+  const [causeCorrect, setCauseCorrect] = useState(false);
 
   // Fix choice state
   const [selectedFix, setSelectedFix] = useState<string | null>(null);
   const [fixSubmitted, setFixSubmitted] = useState(false);
+  const [fixCorrect, setFixCorrect] = useState(false);
 
   // Hypothesis state
   const [selectedHypothesis, setSelectedHypothesis] = useState<string | null>(null);
@@ -130,27 +131,30 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     setPhase("diagnose");
   }
 
-  function submitCause() {
-    const correctIndex = incident.rootCause.correctIndex;
-    const selectedIndex = incident.rootCause.options.findIndex(
-      (o) => o.id === selectedCause
-    );
+  async function submitCause() {
+    if (!selectedCause) return;
+
+    // Validate server-side
+    const result = await validateDiagnosis(incident.slug, selectedCause);
+    setCauseCorrect(result.correct);
 
     // Track first-try failure
-    if (selectedIndex !== correctIndex) {
+    if (!result.correct) {
       setDiagnoseFailedFirstTry(true);
     }
 
     setCauseSubmitted(true);
   }
 
-  function submitFix() {
-    const selectedOption = incident.fixChoice.options.find(
-      (c) => c.id === selectedFix
-    );
+  async function submitFix() {
+    if (!selectedFix) return;
+
+    // Validate server-side
+    const result = await validateFixChoice(incident.slug, selectedFix);
+    setFixCorrect(result.correct);
 
     // Track first-try failure
-    if (!selectedOption?.correct) {
+    if (!result.correct) {
       setFixFailedFirstTry(true);
     }
 
@@ -202,8 +206,10 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     setFlaggedLines([]);
     setSelectedCause(null);
     setCauseSubmitted(false);
+    setCauseCorrect(false);
     setSelectedFix(null);
     setFixSubmitted(false);
+    setFixCorrect(false);
     setSelectedHypothesis(null);
     setTransferAnswer(null);
     setTransferSubmitted(false);
@@ -483,10 +489,10 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
           </Card>
 
           <div className="space-y-3">
-            {incident.rootCause.options.map((option, idx) => {
+            {incident.rootCause.options.map((option) => {
               const isSelected = selectedCause === option.id;
-              const isCorrect = causeSubmitted && idx === incident.rootCause.correctIndex;
-              const isWrong = causeSubmitted && isSelected && idx !== incident.rootCause.correctIndex;
+              const isCorrect = causeSubmitted && isSelected && causeCorrect;
+              const isWrong = causeSubmitted && isSelected && !causeCorrect;
 
               return (
                 <button
@@ -498,7 +504,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                     ${isWrong ? "border-danger bg-danger-soft" : ""}
                     ${isSelected && !causeSubmitted ? "border-primary ring-1 ring-primary" : ""}
                     ${!isSelected && !causeSubmitted ? "border-border-default hover:border-border-strong" : ""}
-                    ${causeSubmitted && !isCorrect && !isWrong ? "border-border-default opacity-50" : ""}
+                    ${causeSubmitted && !isSelected ? "border-border-default opacity-50" : ""}
                   `}
                 >
                   <p className="text-sm text-text-primary">{option.text}</p>
@@ -540,8 +546,8 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
           <div className="space-y-4">
             {incident.fixChoice.options.map((choice) => {
               const isSelected = selectedFix === choice.id;
-              const isCorrect = fixSubmitted && choice.correct;
-              const isWrong = fixSubmitted && isSelected && !choice.correct;
+              const isCorrect = fixSubmitted && isSelected && fixCorrect;
+              const isWrong = fixSubmitted && isSelected && !fixCorrect;
 
               return (
                 <button
@@ -553,7 +559,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                     ${isWrong ? "border-danger bg-danger-soft" : ""}
                     ${isSelected && !fixSubmitted ? "border-primary ring-1 ring-primary" : ""}
                     ${!isSelected && !fixSubmitted ? "border-border-default hover:border-border-strong" : ""}
-                    ${fixSubmitted && !isCorrect && !isWrong ? "border-border-default opacity-50" : ""}
+                    ${fixSubmitted && !isSelected ? "border-border-default opacity-50" : ""}
                   `}
                 >
                   <div className="p-4">
@@ -562,7 +568,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                         ${isCorrect ? "bg-success text-white" : ""}
                         ${isWrong ? "bg-danger text-white" : ""}
                         ${!fixSubmitted ? "bg-surface-muted text-text-secondary" : ""}
-                        ${fixSubmitted && !isCorrect && !isWrong ? "bg-surface-muted text-text-tertiary" : ""}
+                        ${fixSubmitted && !isSelected ? "bg-surface-muted text-text-tertiary" : ""}
                       `}>
                         {choice.label}
                       </span>
@@ -647,15 +653,15 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-text-tertiary">Diagnosis:</span>
-                    <span className={selectedCause === incident.rootCause.options[incident.rootCause.correctIndex]?.id ? "text-success" : "text-danger"}>
-                      {selectedCause === incident.rootCause.options[incident.rootCause.correctIndex]?.id ? "Correct" : "Wrong"}
+                    <span className={causeCorrect ? "text-success" : "text-danger"}>
+                      {causeCorrect ? "Correct" : "Wrong"}
                       {userFirstTryDiagnose && <span className="ml-1 text-text-tertiary">(first try)</span>}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-text-tertiary">Fix:</span>
-                    <span className={incident.fixChoice.options.find((o) => o.id === selectedFix)?.correct ? "text-success" : "text-danger"}>
-                      {incident.fixChoice.options.find((o) => o.id === selectedFix)?.correct ? "Correct" : "Wrong"}
+                    <span className={fixCorrect ? "text-success" : "text-danger"}>
+                      {fixCorrect ? "Correct" : "Wrong"}
                       {userFirstTryFix && <span className="ml-1 text-text-tertiary">(first try)</span>}
                     </span>
                   </div>
@@ -835,15 +841,11 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
               {/* Why Plausible Fixes Fail */}
               <Card>
                 <h3 className="mb-4 font-display text-xl text-text-primary">
-                  {(() => {
-                    const userChoseCorrect = incident.fixChoice.options.find((o) => o.id === selectedFix)?.correct;
-                    return userChoseCorrect ? "Why Your Fix Works" : "Why Plausible Fixes Fail";
-                  })()}
+                  {fixCorrect ? "Why Your Fix Works" : "Why Plausible Fixes Fail"}
                 </h3>
                 <div className="space-y-4">
                   {(() => {
                     const userFixLabel = incident.fixChoice.options.find((o) => o.id === selectedFix)?.label;
-                    const userChoseCorrect = incident.fixChoice.options.find((o) => o.id === selectedFix)?.correct;
 
                     const sortedFixes = [...solutionData.postMortem.whyPlausibleFixesFail].sort((a, b) => {
                       const aIsUserChoice = a.option.includes(`Option ${userFixLabel}`) || a.option.includes(`(Fix option ${userFixLabel})`);
@@ -860,8 +862,8 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
                           <summary className={`cursor-pointer rounded-lg border p-4 ${isUserChoice ? "border-primary/30 bg-primary-soft" : "border-border-default bg-surface-muted"}`}>
                             <span className="font-medium text-text-primary">
                               {isUserChoice && (
-                                <span className={`mr-2 text-xs ${userChoseCorrect ? "text-success" : "text-danger"}`}>
-                                  {userChoseCorrect ? "(Your correct choice)" : "(Your choice)"}
+                                <span className={`mr-2 text-xs ${fixCorrect ? "text-success" : "text-danger"}`}>
+                                  {fixCorrect ? "(Your correct choice)" : "(Your choice)"}
                                 </span>
                               )}
                               {fix.option}
@@ -933,7 +935,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
             </>
           ) : (
             <Card className="text-center py-12">
-              <p className="text-text-tertiary">Caricamento soluzione...</p>
+              <p className="text-text-tertiary">Loading solution...</p>
             </Card>
           )}
 
@@ -1321,9 +1323,8 @@ function YourRunAnalysis({
         <p className="text-sm text-text-secondary">
           {hasHits ? (
             <>
-              <span className="font-medium text-success">Sharp diagnostic eye.</span>{" "}
-              You isolated the bug zone before even formulating the formal diagnosis.
-              This drastically reduces recovery time in production.
+              You isolated the bug zone before formulating the formal diagnosis.
+              This pattern of evidence-first reasoning reduces recovery time in production.
             </>
           ) : (
             <>
@@ -1556,7 +1557,7 @@ ${commit.diff}`,
             filePath={currentFile.path}
             isLineFlagged={isLineFlagged}
             toggleLineFlag={toggleLineFlag}
-            maxFlags={MAX_FLAGS}
+            MAX_FLAGS={MAX_FLAGS}
             currentFlagCount={flaggedLines.length}
             blameData={currentBlameData}
           />
@@ -1585,7 +1586,7 @@ function SilentCodeViewer({
   filePath,
   isLineFlagged,
   toggleLineFlag,
-  maxFlags,
+  MAX_FLAGS,
   currentFlagCount,
   blameData,
 }: {
@@ -1594,7 +1595,7 @@ function SilentCodeViewer({
   filePath: string;
   isLineFlagged: (file: string, lineNumber: number) => boolean;
   toggleLineFlag: (file: string, lineNumber: number) => void;
-  maxFlags: number;
+  MAX_FLAGS: number;
   currentFlagCount: number;
   blameData?: BlameLineInfo[];
 }) {
@@ -1615,7 +1616,7 @@ function SilentCodeViewer({
   function handleLineClick(lineNumber: number) {
     const isFlagged = isLineFlagged(filePath, lineNumber);
     // Only allow adding if under limit, always allow removing
-    if (isFlagged || currentFlagCount < maxFlags) {
+    if (isFlagged || currentFlagCount < MAX_FLAGS) {
       toggleLineFlag(filePath, lineNumber);
     }
   }
@@ -1637,7 +1638,7 @@ function SilentCodeViewer({
           {lines.map((line, idx) => {
             const lineNum = idx + 1;
             const isFlagged = isLineFlagged(filePath, lineNum);
-            const canAddMore = currentFlagCount < maxFlags;
+            const canAddMore = currentFlagCount < MAX_FLAGS;
             const blame = blameData?.[idx];
             const isRecent = blame && isRecentChange(blame.date);
 

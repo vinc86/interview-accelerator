@@ -1,7 +1,6 @@
 import { readFile, readdir } from "fs/promises";
 import { join } from "path";
 import type {
-  ContentMeta,
   InterviewScenario,
   CalibrationItem,
   CalibrationLadder,
@@ -111,6 +110,31 @@ export async function listScenariosByBlock(
 // War Room Incidents
 // ============================================================================
 
+/**
+ * Strips sensitive answer data from incident before sending to client.
+ * Removes: correctIndex from rootCause, correct from fixChoice options.
+ * These are validated server-side via actions.ts.
+ */
+function stripAnswerData(incident: WarRoomIncident): WarRoomIncident {
+  return {
+    ...incident,
+    rootCause: {
+      ...incident.rootCause,
+      correctIndex: -1, // Placeholder — validation happens server-side
+    },
+    fixChoice: {
+      ...incident.fixChoice,
+      options: incident.fixChoice.options.map((opt) => ({
+        ...opt,
+        correct: false, // Strip — validation happens server-side
+      })),
+    },
+    // Also strip solution and postMortem from initial load
+    solution: undefined as unknown as WarRoomIncident["solution"],
+    postMortem: undefined as unknown as WarRoomIncident["postMortem"],
+  };
+}
+
 export async function getIncident(
   slug: string,
   hasAccess: boolean
@@ -133,7 +157,31 @@ export async function getIncident(
     } satisfies WarRoomIncidentPreview;
   }
 
-  return incident;
+  // Strip answer data before sending to client
+  return stripAnswerData(incident);
+}
+
+/**
+ * Internal: loads full incident with answer data for server-side validation only.
+ * NEVER expose this to the client.
+ */
+export async function getIncidentForValidation(
+  slug: string,
+  hasAccess: boolean
+): Promise<WarRoomIncident | null> {
+  try {
+    const incident = await loadJsonFile<WarRoomIncident>(
+      join(CONTENT_DIR, "warroom", `${slug}.json`)
+    );
+
+    if (!incident.free && !hasAccess) {
+      return null;
+    }
+
+    return incident;
+  } catch {
+    return null;
+  }
 }
 
 export async function getIncidentPhaseData(

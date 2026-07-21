@@ -6,7 +6,7 @@ export default function LandingPage() {
       {/* Header */}
       <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-6">
         <Link href="/" className="font-display text-xl">
-          <span className="text-white">become</span>
+          <span className="text-logo-pre">become</span>
           <span className="text-primary-text">.dev</span>
         </Link>
         <Link
@@ -56,7 +56,7 @@ export default function LandingPage() {
       <section className="border-t border-border-default bg-surface-muted py-24">
         <div className="mx-auto max-w-5xl px-6">
           <h2 className="font-display text-2xl text-text-primary md:text-3xl">
-            Prepare like you're already on the job
+            Prepare like you&apos;re already on the job
           </h2>
 
           <div className="mt-10 grid gap-6 md:grid-cols-2">
@@ -151,7 +151,7 @@ export default function LandingPage() {
               One price. Everything included.
             </h2>
             <p className="mt-4 text-text-secondary">
-              Lock in today's price. It rises as the catalog grows.
+              Lock in today&rsquo;s price. It rises as the catalog grows.
             </p>
           </div>
 
@@ -203,7 +203,7 @@ export default function LandingPage() {
           <div className="flex flex-col items-center justify-between gap-6 md:flex-row">
             <div>
               <span className="font-display text-sm">
-                <span className="text-white">become</span>
+                <span className="text-logo-pre">become</span>
                 <span className="text-primary-text">.dev</span>
               </span>
               <p className="mt-1 text-xs text-text-tertiary">Interview prep for frontend engineers</p>

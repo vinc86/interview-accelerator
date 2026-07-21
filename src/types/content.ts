@@ -86,7 +86,6 @@ export interface Exercise {
   correctAnswer?: string | string[];
   codeSnippet?: CodeSnippet;
   timeLimit?: number;
-  hints?: string[];
 }
 
 export interface ExerciseOption {
@@ -228,7 +227,6 @@ export interface GitCommit {
   date: string;
   message: string;
   diff?: string;
-  isCulprit?: boolean;
 }
 
 export type ProblemType = "wrong-code" | "missing-code";
