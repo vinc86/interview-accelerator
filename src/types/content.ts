@@ -200,6 +200,8 @@ export interface WarRoomIncident {
   investigationZones: InvestigationZone[]; // Generalized localization (replaces findTheBug.zones)
   maxFlags: number; // Rule: zones.length + 1
   zonesRationale?: string; // Required if no zone has kind: "missing"
+  evidenceQuestions: EvidenceQuestion[]; // 2-3 required, derived answers
+  causalChain?: CausalChain; // OPTIONAL — omit if chain feels forced
   rootCause: RootCausePhase;
   fixChoice: FixChoicePhase;
   solution: IncidentSolution;
@@ -314,6 +316,27 @@ export interface InvestigationZone {
   kind: ZoneKind;
   file?: string; // Required for mode: "code", optional otherwise
   target: ZoneTarget;
+}
+
+// ============================================================================
+// Evidence Questions — Derived answers, not copyable from materials
+// ============================================================================
+
+export interface EvidenceQuestion {
+  id: string;
+  question: string;
+  answer: string; // Exact answer, trimmed case-insensitive comparison
+  acceptedForms?: string[]; // Legitimate variants (short/long hash, number with/without units)
+  explanation: string;
+}
+
+// ============================================================================
+// Causal Chain — OPTIONAL per incident (forced chains degrade into parroting)
+// ============================================================================
+
+export interface CausalChain {
+  links: string[]; // 3-4 links in causal order
+  distractors: string[]; // 2+ non-pertinent candidates
 }
 
 export interface RootCausePhase {
