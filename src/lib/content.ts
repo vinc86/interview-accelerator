@@ -112,7 +112,11 @@ export async function listScenariosByFamily(
 
 /**
  * Strips sensitive answer data from incident before sending to client.
- * Removes: correctIndex from rootCause, correct from fixChoice options.
+ * Removes:
+ * - correctIndex from rootCause
+ * - correct from fixChoice options
+ * - answer and acceptedForms from evidenceQuestions
+ * - solution and postMortem entirely
  * These are validated server-side via actions.ts.
  */
 function stripAnswerData(incident: WarRoomIncident): WarRoomIncident {
@@ -129,6 +133,13 @@ function stripAnswerData(incident: WarRoomIncident): WarRoomIncident {
         correct: false, // Strip — validation happens server-side
       })),
     },
+    // Strip answer data from evidence questions
+    evidenceQuestions: incident.evidenceQuestions?.map((eq) => ({
+      id: eq.id,
+      question: eq.question,
+      answer: "", // Strip — validation happens server-side
+      explanation: "", // Strip — revealed after correct answer
+    })) || [],
     // Also strip solution and postMortem from initial load
     solution: undefined as unknown as WarRoomIncident["solution"],
     postMortem: undefined as unknown as WarRoomIncident["postMortem"],
