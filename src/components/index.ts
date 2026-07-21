@@ -9,5 +9,5 @@ export { VerbalAnswer } from "./verbal-answer";
 export { Markdown } from "./markdown";
 export { CodeBlock } from "./code-block";
 export { DragDropList } from "./drag-drop-list";
-export { ConceptDiscoveryToast } from "./concept-discovery-toast";
+export { PatternDiscoveryToast } from "./pattern-discovery-toast";
 export { Terminal } from "./terminal";

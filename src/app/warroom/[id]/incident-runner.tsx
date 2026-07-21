@@ -13,10 +13,9 @@ import {
   CodeBlock,
   Terminal,
 } from "@/components";
-import { ConceptDiscoveryToast } from "@/components/concept-discovery-toast";
-import { getConceptsForIncident, type TechConcept } from "@/lib/concepts";
-import { discoverConcepts } from "@/lib/discovered-concepts";
+import { PatternDiscoveryToast } from "@/components/pattern-discovery-toast";
 import { saveIncidentCompletion } from "@/lib/incident-progress";
+import type { Pattern } from "@/types/content";
 import { getSolutionData, getIncidentBenchmarkStats, validateDiagnosis, validateFixChoice, validateEvidenceAnswer, type BenchmarkStats } from "./actions";
 import type {
   WarRoomIncident,
@@ -156,8 +155,8 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
   // Benchmark stats
   const [benchmarkStats, setBenchmarkStats] = useState<BenchmarkStats | null>(null);
 
-  // Concept discovery
-  const [newlyDiscovered, setNewlyDiscovered] = useState<TechConcept[]>([]);
+  // Pattern discovery
+  const [discoveredPattern, setDiscoveredPattern] = useState<Pattern | null>(null);
   const [showDiscoveryToast, setShowDiscoveryToast] = useState(false);
 
   // Completion tracking
@@ -306,20 +305,31 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     }
   }, [activeTask, solutionData, loadingSolution, startTime, incident.id, incident.slug, causeFirstTry, causeCorrect, fixCorrect, flaggedZones]);
 
-  // Concept discovery
+  // Pattern discovery — derived from incident postMortem
   useEffect(() => {
-    if (activeTask === "debrief" && solutionData) {
-      const incidentConcepts = getConceptsForIncident(incident.id);
-      const conceptIds = incidentConcepts.map((c) => c.id);
-      discoverConcepts(conceptIds).then((newIds) => {
-        if (newIds.length > 0) {
-          const discovered = incidentConcepts.filter((c) => newIds.includes(c.id));
-          setNewlyDiscovered(discovered);
-          setShowDiscoveryToast(true);
-        }
-      });
+    if (activeTask === "debrief" && solutionData && !discoveredPattern) {
+      const boldMatch = solutionData.postMortem.pattern.match(/\*\*([^*]+)\*\*/);
+      const name = boldMatch
+        ? boldMatch[1].trim()
+        : solutionData.postMortem.pattern.split(/[.!?]/)[0].replace(/^This is (a|an) /, "").trim();
+
+      const pattern: Pattern = {
+        id: incident.slug, // Use slug as patternId for now
+        name,
+        description: solutionData.postMortem.pattern,
+        tech: [], // Not available at client-side
+        level: "senior", // Default, not critical for toast
+        sourceIncident: {
+          id: incident.id,
+          slug: incident.slug,
+          title: incident.title,
+        },
+      };
+
+      setDiscoveredPattern(pattern);
+      setShowDiscoveryToast(true);
     }
-  }, [activeTask, solutionData, incident.id]);
+  }, [activeTask, solutionData, discoveredPattern, incident.id, incident.slug, incident.title]);
 
   // Reset function
   const resetIncident = useCallback(() => {
@@ -352,7 +362,7 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
     setCompletionDuration(null);
     setSolutionData(null);
     setBenchmarkStats(null);
-    setNewlyDiscovered([]);
+    setDiscoveredPattern(null);
     setShowDiscoveryToast(false);
     setMarkedComplete(false);
   }, [incident.files]);
@@ -497,10 +507,10 @@ export function IncidentRunner({ incident }: IncidentRunnerProps) {
         })}
       </div>
 
-      {/* Discovery Toast */}
-      {showDiscoveryToast && newlyDiscovered.length > 0 && (
-        <ConceptDiscoveryToast
-          concepts={newlyDiscovered}
+      {/* Pattern Discovery Toast */}
+      {showDiscoveryToast && discoveredPattern && (
+        <PatternDiscoveryToast
+          patterns={[discoveredPattern]}
           onClose={() => setShowDiscoveryToast(false)}
         />
       )}
