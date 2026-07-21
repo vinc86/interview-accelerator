@@ -1,3 +1,5 @@
+import { createClient } from "./supabase/server";
+
 const ALLOWED_REDIRECTS = [
   "/",
   "/assessment",
@@ -26,10 +28,30 @@ export function getSafeRedirect(next: string | null, fallback = "/"): string {
 }
 
 export async function getUserEntitlements(userId: string) {
-  // TODO: Fetch from Supabase when payment system is ready
+   const supabase = await createClient();
+
+    const { data: profile } = await supabase
+    .from("profiles")
+    .select("has_accelerator, tier")
+    .eq("id", userId)
+    .single();
+
   return {
-    hasAccelerator: false,
-    tier: null as string | null,
+    hasAccelerator: profile?.has_accelerator ?? false,
+    tier: profile?.tier ?? null,
     purchasedAt: null as string | null,
   };
+}
+
+
+export async function isAdmin(userId: string){
+  const supabase = await createClient();
+
+  const { data: profile } = await supabase
+  .from("profiles")
+  .select("is_admin")
+  .eq("id", userId)
+  .single();
+
+  return profile?.is_admin
 }

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { listScenarios } from "@/lib/content";
-import { getUserEntitlements } from "@/lib/auth";
+import { getUserEntitlements, isAdmin } from "@/lib/auth";
 import { isDevMode } from "@/lib/dev-auth";
 import { Badge, Card } from "@/components";
 
@@ -28,22 +28,24 @@ export default async function DashboardPage() {
     ? await getUserEntitlements(data.user.id)
     : { hasAccelerator: false, tier: null, purchasedAt: null };
 
+  
+  const isAdminUser = data.user && await isAdmin(data.user.id)
   const scenarios = await listScenarios(entitlements.hasAccelerator);
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-12">
       <header className="mb-8">
-        <div className="flex items-center gap-3">
-          <h1 className="font-display text-3xl text-text-primary">Your Progress</h1>
-          {isDevMode() && (
-            <span className="rounded-full bg-warning-soft px-2 py-0.5 font-mono text-xs text-warning">
-              DEV MODE
-            </span>
-          )}
-        </div>
-        <p className="mt-2 text-text-secondary">
-          Pick up where you left off or start something new.
-        </p>
+          <div className="flex items-center gap-3">
+            <h1 className="font-display text-3xl text-text-primary">Your Progress</h1>
+            {isDevMode() && (
+              <span className="rounded-full bg-warning-soft px-2 py-0.5 font-mono text-xs text-warning">
+                DEV MODE
+              </span>
+            )}
+          </div>
+          <p className="mt-2 text-text-secondary">
+            Pick up where you left off or start something new.
+          </p>
       </header>
 
       {!entitlements?.hasAccelerator && (
