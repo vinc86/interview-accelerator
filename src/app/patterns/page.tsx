@@ -194,13 +194,58 @@ function EmptyState() {
   );
 }
 
+function parsePatternContent(description: string): {
+  definition: string;
+  examples: string[];
+  codeReviewQuestion: string | null;
+} {
+  const examples: string[] = [];
+  let codeReviewQuestion: string | null = null;
+
+  // Extract the definition (first sentence, up to the period after the bold pattern name)
+  const definitionMatch = description.match(/^[^.]+\./);
+  const definition = definitionMatch ? definitionMatch[0] : description.split(".")[0] + ".";
+
+  // Find examples list (text between ":" and the code review question)
+  const colonIndex = description.indexOf(":");
+  const questionIndex = description.indexOf("The defensive question") || description.indexOf("The test to run") || description.indexOf("The question to ask");
+
+  if (colonIndex > -1) {
+    const afterColon = description.slice(colonIndex + 1);
+    const examplesEnd = afterColon.search(/The (defensive question|test to run|question to ask)/i);
+    const examplesText = examplesEnd > -1 ? afterColon.slice(0, examplesEnd) : afterColon;
+
+    // Split by common separators
+    const items = examplesText.split(/[,;](?=\s)/).map(s => s.trim()).filter(s => s.length > 0 && !s.startsWith("and "));
+
+    // Clean up items
+    items.forEach(item => {
+      const cleaned = item.replace(/^and\s+/i, "").replace(/\.$/, "").trim();
+      if (cleaned.length > 5) {
+        examples.push(cleaned);
+      }
+    });
+  }
+
+  // Extract code review question
+  const questionMatch = description.match(/The (defensive question|test to run|question to ask)[^"]*"([^"]+)"/i);
+  if (questionMatch) {
+    codeReviewQuestion = questionMatch[2];
+  }
+
+  return { definition, examples, codeReviewQuestion };
+}
+
 function PatternCard({ pattern }: { pattern: Pattern }) {
+  const { definition, examples, codeReviewQuestion } = parsePatternContent(pattern.description);
+
   return (
     <div
       id={pattern.id}
-      className="rounded-xl border border-border-default bg-surface p-5 transition-colors hover:border-border-strong"
+      className="flex flex-col rounded-xl border border-border-default bg-surface p-5 transition-colors hover:border-border-strong"
     >
-      <div className="mb-3 flex flex-wrap gap-1.5">
+      {/* Header: tags + title */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         {pattern.tech.slice(0, 3).map((tag) => (
           <span
             key={tag}
@@ -213,11 +258,42 @@ function PatternCard({ pattern }: { pattern: Pattern }) {
 
       <h3 className="font-display text-lg text-text-primary">{pattern.name}</h3>
 
-      <div className="prose-custom mt-3 text-sm text-text-secondary">
-        <Markdown>{pattern.description}</Markdown>
-      </div>
+      {/* Definition */}
+      <p className="mt-2 text-sm text-text-secondary">
+        {definition.replace(/\*\*[^*]+\*\*/g, (match) => match.slice(2, -2))}
+      </p>
 
-      <div className="mt-4 border-t border-border-default pt-3">
+      {/* Examples list */}
+      {examples.length > 0 && (
+        <div className="mt-3">
+          <p className="text-xs font-medium uppercase tracking-wide text-text-tertiary">
+            Where you'll see it
+          </p>
+          <ul className="mt-1.5 space-y-1">
+            {examples.slice(0, 4).map((example, i) => (
+              <li key={i} className="flex items-start gap-2 text-sm text-text-secondary">
+                <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-text-tertiary" />
+                <span>{example}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Interview question this pattern answers */}
+      {codeReviewQuestion && (
+        <div className="mt-4 rounded-lg bg-surface-muted p-3">
+          <p className="text-xs font-medium uppercase tracking-wide text-text-tertiary">
+            This pattern answers
+          </p>
+          <p className="mt-1 text-sm italic text-text-primary">
+            "{codeReviewQuestion}"
+          </p>
+        </div>
+      )}
+
+      {/* Source incident */}
+      <div className="mt-auto pt-4">
         <p className="text-xs text-text-tertiary">
           From:{" "}
           <Link

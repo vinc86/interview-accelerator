@@ -344,14 +344,21 @@ export async function rebuildContentIndex(): Promise<ContentIndex> {
 /**
  * Extracts the pattern name from postMortem.pattern text.
  * Looks for bold text (**name**) first, then falls back to first sentence.
+ * Capitalizes each word for display (e.g. "stale response overwrite" → "Stale Response Overwrite").
  */
 function extractPatternName(patternText: string): string {
   const boldMatch = patternText.match(/\*\*([^*]+)\*\*/);
+  let name: string;
   if (boldMatch) {
-    return boldMatch[1].trim();
+    name = boldMatch[1].trim();
+  } else {
+    const firstSentence = patternText.split(/[.!?]/)[0];
+    name = firstSentence.replace(/^This is (a|an) /, "").trim();
   }
-  const firstSentence = patternText.split(/[.!?]/)[0];
-  return firstSentence.replace(/^This is (a|an) /, "").trim();
+  return name
+    .split(" ")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
 }
 
 /**
