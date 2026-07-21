@@ -314,6 +314,184 @@ function validateWarRoomIncident(
     }
   }
 
+  // Investigation Zones — generalized localization
+  const VALID_LOCATE_MODES = ["code", "dom", "style", "network", "timeline", "commit", "dependency"];
+  const VALID_ZONE_KINDS = ["wrong", "missing"];
+  const investigationZones = incident.investigationZones as Array<Record<string, unknown>> | undefined;
+  if (!Array.isArray(investigationZones) || investigationZones.length === 0) {
+    errors.push("'investigationZones' must be a non-empty array");
+  } else {
+    let hasMissingZone = false;
+    investigationZones.forEach((zone, i) => {
+      if (!zone.id || typeof zone.id !== "string") {
+        errors.push(`investigationZones[${i}]: missing id`);
+      }
+      const mode = zone.mode as string;
+      const kind = zone.kind as string;
+      if (!VALID_LOCATE_MODES.includes(mode)) {
+        errors.push(`investigationZones[${i}]: invalid mode "${mode}". Must be one of: ${VALID_LOCATE_MODES.join(", ")}`);
+      }
+      if (!VALID_ZONE_KINDS.includes(kind)) {
+        errors.push(`investigationZones[${i}]: invalid kind "${kind}". Must be "wrong" or "missing"`);
+      }
+      if (kind === "missing") {
+        hasMissingZone = true;
+      }
+
+      // Validate target based on mode
+      const target = zone.target as Record<string, unknown> | undefined;
+      if (!target || typeof target !== "object") {
+        errors.push(`investigationZones[${i}]: missing target`);
+      } else {
+        const targetMode = target.mode as string;
+        if (targetMode !== mode) {
+          errors.push(`investigationZones[${i}]: target.mode "${targetMode}" does not match zone.mode "${mode}"`);
+        }
+
+        switch (mode) {
+          case "code": {
+            const startLine = target.startLine as number;
+            const endLine = target.endLine as number;
+            if (typeof startLine !== "number" || startLine < 1) {
+              errors.push(`investigationZones[${i}]: code target missing valid startLine`);
+            }
+            if (typeof endLine !== "number" || endLine < 1) {
+              errors.push(`investigationZones[${i}]: code target missing valid endLine`);
+            }
+            // For "missing" kind, endLine must be startLine + 1 (the junction)
+            if (kind === "missing" && typeof startLine === "number" && typeof endLine === "number") {
+              if (endLine !== startLine + 1) {
+                errors.push(`investigationZones[${i}]: for kind "missing", code target must have endLine === startLine + 1 (the junction before/after the gap)`);
+              }
+            }
+            // Validate file is required for code mode
+            if (!zone.file || typeof zone.file !== "string") {
+              errors.push(`investigationZones[${i}]: 'file' is required for mode "code"`);
+            } else if (Array.isArray(files)) {
+              const matchingFile = files.find((f) => f.path === zone.file);
+              if (matchingFile) {
+                const content = matchingFile.content as string;
+                const lineCount = content.split("\n").length;
+                if (startLine > lineCount || endLine > lineCount) {
+                  errors.push(`investigationZones[${i}]: lines ${startLine}-${endLine} out of range (file has ${lineCount} lines)`);
+                }
+              } else {
+                errors.push(`investigationZones[${i}]: file "${zone.file}" not found in files`);
+              }
+            }
+            break;
+          }
+          case "dom":
+            if (!target.selector || typeof target.selector !== "string") {
+              errors.push(`investigationZones[${i}]: dom target missing selector`);
+            }
+            break;
+          case "style":
+            if (!target.selector || typeof target.selector !== "string") {
+              errors.push(`investigationZones[${i}]: style target missing selector`);
+            }
+            if (!target.declaration || typeof target.declaration !== "string") {
+              errors.push(`investigationZones[${i}]: style target missing declaration`);
+            }
+            break;
+          case "network":
+            if (!target.requestId || typeof target.requestId !== "string") {
+              errors.push(`investigationZones[${i}]: network target missing requestId`);
+            }
+            break;
+          case "timeline":
+            if (!target.entryId || typeof target.entryId !== "string") {
+              errors.push(`investigationZones[${i}]: timeline target missing entryId`);
+            }
+            break;
+          case "commit":
+            if (!target.hash || typeof target.hash !== "string") {
+              errors.push(`investigationZones[${i}]: commit target missing hash`);
+            }
+            break;
+          case "dependency":
+            if (!target.from || typeof target.from !== "string") {
+              errors.push(`investigationZones[${i}]: dependency target missing 'from'`);
+            }
+            if (!target.to || typeof target.to !== "string") {
+              errors.push(`investigationZones[${i}]: dependency target missing 'to'`);
+            }
+            break;
+        }
+      }
+    });
+
+    // Require at least one "missing" zone OR zonesRationale
+    if (!hasMissingZone) {
+      const zonesRationale = incident.zonesRationale as string | undefined;
+      if (!zonesRationale || typeof zonesRationale !== "string" || zonesRationale.trim().length < 20) {
+        errors.push("No zone has kind 'missing'. Either add a missing-code zone or provide 'zonesRationale' (>= 20 chars) explaining why this incident is entirely wrong-code.");
+      }
+    }
+  }
+
+  // maxFlags — must equal zones.length + 1
+  const maxFlags = incident.maxFlags as number | undefined;
+  if (typeof maxFlags !== "number" || maxFlags < 1) {
+    errors.push("'maxFlags' must be a positive number");
+  } else if (Array.isArray(investigationZones)) {
+    const expectedMaxFlags = investigationZones.length + 1;
+    if (maxFlags !== expectedMaxFlags) {
+      errors.push(`'maxFlags' must equal investigationZones.length + 1. Expected ${expectedMaxFlags}, got ${maxFlags}`);
+    }
+  }
+
+  // Evidence Questions — 2-3 required, derived answers
+  const evidenceQuestions = incident.evidenceQuestions as Array<Record<string, unknown>> | undefined;
+  if (!Array.isArray(evidenceQuestions)) {
+    errors.push("'evidenceQuestions' must be an array");
+  } else {
+    if (evidenceQuestions.length < 2 || evidenceQuestions.length > 3) {
+      errors.push(`'evidenceQuestions' must have 2-3 elements (found ${evidenceQuestions.length})`);
+    }
+    evidenceQuestions.forEach((eq, i) => {
+      if (!eq.id || typeof eq.id !== "string") {
+        errors.push(`evidenceQuestions[${i}]: missing id`);
+      }
+      if (!eq.question || typeof eq.question !== "string") {
+        errors.push(`evidenceQuestions[${i}]: missing question`);
+      }
+      if (!eq.answer || typeof eq.answer !== "string" || (eq.answer as string).trim().length === 0) {
+        errors.push(`evidenceQuestions[${i}]: missing or empty answer`);
+      }
+      if (!eq.explanation || typeof eq.explanation !== "string") {
+        errors.push(`evidenceQuestions[${i}]: missing explanation`);
+      }
+      // acceptedForms is optional, but if present must be array of strings
+      if (eq.acceptedForms !== undefined) {
+        if (!Array.isArray(eq.acceptedForms) || !eq.acceptedForms.every((f: unknown) => typeof f === "string")) {
+          errors.push(`evidenceQuestions[${i}]: acceptedForms must be an array of strings`);
+        }
+      }
+    });
+  }
+
+  // Causal Chain — OPTIONAL, but if present: 3-4 links, >= 2 distractors
+  const causalChain = incident.causalChain as Record<string, unknown> | undefined;
+  if (causalChain !== undefined) {
+    if (typeof causalChain !== "object" || causalChain === null) {
+      errors.push("'causalChain' must be an object if present");
+    } else {
+      const links = causalChain.links as string[] | undefined;
+      const distractors = causalChain.distractors as string[] | undefined;
+      if (!Array.isArray(links)) {
+        errors.push("causalChain.links must be an array");
+      } else if (links.length < 3 || links.length > 4) {
+        errors.push(`causalChain.links must have 3-4 elements (found ${links.length})`);
+      }
+      if (!Array.isArray(distractors)) {
+        errors.push("causalChain.distractors must be an array");
+      } else if (distractors.length < 2) {
+        errors.push(`causalChain.distractors must have at least 2 elements (found ${distractors.length})`);
+      }
+    }
+  }
+
   // Root Cause
   const rootCause = incident.rootCause as Record<string, unknown> | undefined;
   if (!rootCause || typeof rootCause !== "object") {
