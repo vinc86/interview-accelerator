@@ -18,18 +18,60 @@ const CATEGORY_STYLES: Record<TechCategory, string> = {
   process: "bg-[var(--cat-process-bg)] text-[var(--cat-process-text)] border-[var(--cat-process-line)]",
 };
 
+const VALID_TECH: TechTag[] = [
+  "html", "css", "javascript", "typescript", "react", "nextjs",
+  "state-management", "data-fetching", "performance", "memory", "rendering",
+  "accessibility", "browser-apis", "network", "caching", "ssr-hydration",
+  "forms", "animation", "security", "testing", "build-tooling", "git",
+  "ci-cd", "workflows", "architecture", "design-systems", "observability",
+  "error-handling", "i18n",
+];
+
 function getTechStyle(tag: TechTag): string {
   return CATEGORY_STYLES[getTechCategory(tag)];
 }
 
-export default async function PatternsPage() {
+function parseFilters(searchParams: Record<string, string | string[] | undefined>): { tech?: TechTag } {
+  const techParam = typeof searchParams.tech === "string" ? searchParams.tech : undefined;
+  return {
+    tech: techParam && VALID_TECH.includes(techParam as TechTag)
+      ? (techParam as TechTag)
+      : undefined,
+  };
+}
+
+function filterPatterns(patterns: Pattern[], filters: { tech?: TechTag }): Pattern[] {
+  if (!filters.tech) return patterns;
+  return patterns.filter((p) => p.tech.includes(filters.tech!));
+}
+
+function buildFilterUrl(current: { tech?: TechTag }, tech: TechTag | undefined): string {
+  if (!tech || current.tech === tech) return "/patterns";
+  return `/patterns?tech=${tech}`;
+}
+
+export default async function PatternsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const resolvedParams = await searchParams;
+  const filters = parseFilters(resolvedParams);
+
   const completedIncidents = await getCompletedIncidents();
   const completedIds = completedIncidents.map((c) => c.incidentId);
 
-  const [patterns, lockedCount] = await Promise.all([
+  const [allPatterns, lockedCount] = await Promise.all([
     listPatterns(completedIds),
     countLockedPatterns(completedIds),
   ]);
+
+  const patterns = filterPatterns(allPatterns, filters);
+  const techInUse = [...new Set(allPatterns.flatMap((p) => p.tech))].sort();
+  const techCounts = techInUse.reduce((acc, t) => {
+    acc[t] = allPatterns.filter((p) => p.tech.includes(t)).length;
+    return acc;
+  }, {} as Record<string, number>);
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-12">
@@ -47,25 +89,68 @@ export default async function PatternsPage() {
         <p className="mt-2 text-text-secondary">
           Named patterns you've discovered from solving incidents.
         </p>
-        {patterns.length > 0 && (
+        {allPatterns.length > 0 && (
           <div className="mt-4">
             <span className="text-sm text-text-tertiary">
-              <span className="font-medium text-text-primary">{patterns.length}</span>
-              {" "}pattern{patterns.length !== 1 ? "s" : ""} in your deck
+              <span className="font-medium text-text-primary">{allPatterns.length}</span>
+              {" "}pattern{allPatterns.length !== 1 ? "s" : ""} in your deck
             </span>
           </div>
         )}
       </header>
 
-      {patterns.length === 0 ? (
+      {allPatterns.length === 0 ? (
         <EmptyState />
       ) : (
         <>
-          <div className="grid gap-4 md:grid-cols-2">
-            {patterns.map((pattern) => (
-              <PatternCard key={pattern.id} pattern={pattern} />
-            ))}
-          </div>
+          {techInUse.length > 1 && (
+            <div className="mb-6 flex flex-wrap items-center gap-2" role="group" aria-label="Filter by technology">
+              <span className="text-sm text-text-tertiary">Filter:</span>
+              <Link
+                href="/patterns"
+                className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                  !filters.tech
+                    ? "bg-primary-soft text-primary-text"
+                    : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
+                }`}
+                aria-current={!filters.tech ? "true" : undefined}
+              >
+                All
+              </Link>
+              {techInUse.map((t) => (
+                <Link
+                  key={t}
+                  href={buildFilterUrl(filters, filters.tech === t ? undefined : t)}
+                  className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                    filters.tech === t
+                      ? "bg-primary-soft text-primary-text"
+                      : "bg-surface-muted text-text-secondary hover:bg-surface hover:text-text-primary"
+                  }`}
+                  aria-current={filters.tech === t ? "true" : undefined}
+                >
+                  {t} ({techCounts[t]})
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {patterns.length > 0 ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {patterns.map((pattern) => (
+                <PatternCard key={pattern.id} pattern={pattern} />
+              ))}
+            </div>
+          ) : (
+            <Card className="py-8 text-center">
+              <p className="text-text-tertiary">No patterns match this filter.</p>
+              <Link
+                href="/patterns"
+                className="mt-3 inline-flex text-sm text-primary-text hover:underline"
+              >
+                Clear filter
+              </Link>
+            </Card>
+          )}
 
           {lockedCount > 0 && (
             <p className="mt-8 text-center text-sm text-text-tertiary">
