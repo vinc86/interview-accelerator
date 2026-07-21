@@ -4,8 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { getUserEntitlements } from "@/lib/auth";
 import { isDevMode } from "@/lib/dev-auth";
 import { getIncident } from "@/lib/content";
+import { getTechCategory, type TechCategory } from "@/lib/tech-category";
 import { IncidentRunner } from "./incident-runner";
-import type { WarRoomIncident, WarRoomIncidentPreview } from "@/types/content";
+import type { WarRoomIncident, WarRoomIncidentPreview, TechTag } from "@/types/content";
 
 function isFullIncident(
   data: WarRoomIncident | WarRoomIncidentPreview
@@ -13,33 +14,23 @@ function isFullIncident(
   return "briefing" in data;
 }
 
-const TAG_COLORS: Record<string, { bg: string; text: string }> = {
-  react: { bg: "bg-[#61dafb]/15", text: "text-[#61dafb]" },
-  typescript: { bg: "bg-[#3178c6]/15", text: "text-[#3178c6]" },
-  javascript: { bg: "bg-[#f7df1e]/15", text: "text-[#f7df1e]" },
-  node: { bg: "bg-[#339933]/15", text: "text-[#68a063]" },
-  nextjs: { bg: "bg-white/10", text: "text-white" },
-  css: { bg: "bg-[#264de4]/15", text: "text-[#264de4]" },
-  html: { bg: "bg-[#e34c26]/15", text: "text-[#e34c26]" },
-  graphql: { bg: "bg-[#e10098]/15", text: "text-[#e10098]" },
-  redux: { bg: "bg-[#764abc]/15", text: "text-[#764abc]" },
-  vue: { bg: "bg-[#42b883]/15", text: "text-[#42b883]" },
-  angular: { bg: "bg-[#dd0031]/15", text: "text-[#dd0031]" },
-  svelte: { bg: "bg-[#ff3e00]/15", text: "text-[#ff3e00]" },
-  tailwind: { bg: "bg-[#06b6d4]/15", text: "text-[#06b6d4]" },
+const CATEGORY_STYLES: Record<TechCategory, string> = {
+  lang: "bg-[var(--cat-lang-bg)] text-[var(--cat-lang-text)] border-[var(--cat-lang-line)]",
+  data: "bg-[var(--cat-data-bg)] text-[var(--cat-data-text)] border-[var(--cat-data-line)]",
+  runtime: "bg-[var(--cat-runtime-bg)] text-[var(--cat-runtime-text)] border-[var(--cat-runtime-line)]",
+  process: "bg-[var(--cat-process-bg)] text-[var(--cat-process-text)] border-[var(--cat-process-line)]",
 };
 
+function getTechStyle(tag: TechTag): string {
+  const category = getTechCategory(tag);
+  return CATEGORY_STYLES[category];
+}
+
 const LEVEL_COLORS: Record<string, { bg: string; text: string }> = {
-  junior: { bg: "bg-success-soft", text: "text-success" },
   mid: { bg: "bg-info-soft", text: "text-info" },
   senior: { bg: "bg-warning-soft", text: "text-warning" },
   staff: { bg: "bg-danger-soft", text: "text-danger" },
 };
-
-function getTagStyle(tag: string) {
-  const key = tag.toLowerCase().replace(/[^a-z]/g, "");
-  return TAG_COLORS[key] || { bg: "bg-surface-muted", text: "text-text-secondary" };
-}
 
 function getLevelStyle(level: string) {
   return LEVEL_COLORS[level.toLowerCase()] || { bg: "bg-surface-muted", text: "text-text-secondary" };
@@ -171,17 +162,14 @@ export default async function IncidentPage({
             ~{incident.durationMin} min
           </span>
           <span className="text-text-tertiary">·</span>
-          {incident.tech.map((tag) => {
-            const style = getTagStyle(tag);
-            return (
-              <span
-                key={tag}
-                className={`rounded px-2 py-0.5 text-xs font-medium ${style.bg} ${style.text}`}
-              >
-                {tag}
-              </span>
-            );
-          })}
+          {incident.tech.map((tag) => (
+            <span
+              key={tag}
+              className={`rounded border px-2 py-0.5 text-xs font-medium ${getTechStyle(tag as TechTag)}`}
+            >
+              {tag}
+            </span>
+          ))}
         </div>
         <h1 className="mt-4 font-display text-3xl text-text-primary">
           {incident.title}

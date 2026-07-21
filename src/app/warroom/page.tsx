@@ -4,8 +4,20 @@ import { createClient } from "@/lib/supabase/server";
 import { getUserEntitlements } from "@/lib/auth";
 import { isDevMode } from "@/lib/dev-auth";
 import { listIncidents } from "@/lib/content";
+import { getTechCategory, type TechCategory } from "@/lib/tech-category";
 import { getCompletedIncidents, type IncidentCompletion } from "@/lib/incident-progress";
 import type { WarRoomIncidentPreview, ContentLevel, TechTag } from "@/types/content";
+
+const CATEGORY_STYLES: Record<TechCategory, string> = {
+  lang: "bg-[var(--cat-lang-bg)] text-[var(--cat-lang-text)] border-[var(--cat-lang-line)]",
+  data: "bg-[var(--cat-data-bg)] text-[var(--cat-data-text)] border-[var(--cat-data-line)]",
+  runtime: "bg-[var(--cat-runtime-bg)] text-[var(--cat-runtime-text)] border-[var(--cat-runtime-line)]",
+  process: "bg-[var(--cat-process-bg)] text-[var(--cat-process-text)] border-[var(--cat-process-line)]",
+};
+
+function getTechStyle(tag: TechTag): string {
+  return CATEGORY_STYLES[getTechCategory(tag)];
+}
 
 export const metadata = {
   title: "War Room — become.dev",
@@ -414,7 +426,7 @@ function IncidentCard({
               {incident.tech.slice(0, 4).map((tag) => (
                 <span
                   key={tag}
-                  className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs text-text-tertiary"
+                  className={`rounded-full border px-2.5 py-0.5 text-xs ${getTechStyle(tag as TechTag)}`}
                 >
                   {tag}
                 </span>
