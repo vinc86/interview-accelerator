@@ -5,7 +5,7 @@ import type {
   CalibrationItem,
   CalibrationLadder,
   ContentIndex,
-  ScenarioBlock,
+  ContentFamily,
   WarRoomIncident,
   WarRoomIncidentPreview,
 } from "@/types/content";
@@ -98,12 +98,12 @@ export async function getCalibrationLadder(): Promise<CalibrationLadder> {
   );
 }
 
-export async function listScenariosByBlock(
-  block: ScenarioBlock,
+export async function listScenariosByFamily(
+  family: ContentFamily,
   hasAccess: boolean
 ): Promise<ContentIndex["scenarios"]> {
   const scenarios = await listScenarios(hasAccess);
-  return scenarios.filter((s) => s.block === block);
+  return scenarios.filter((s) => s.family === family);
 }
 
 // ============================================================================
@@ -265,7 +265,7 @@ export async function rebuildContentIndex(): Promise<ContentIndex> {
       scenarios.push({
         id: scenario.id,
         title: scenario.title,
-        block: scenario.block,
+        family: scenario.family,
         difficulty: scenario.difficulty,
         free: scenario.free ?? false,
       });

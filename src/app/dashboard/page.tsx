@@ -10,11 +10,11 @@ export const metadata = {
   title: "Your Progress — Interview Accelerator",
 };
 
-const BLOCK_LABELS = {
-  A: "Diagnosis",
-  B: "Judgment",
-  C: "Articulation",
-} as const;
+const FAMILY_LABELS: Record<string, string> = {
+  diagnosis: "Diagnosis",
+  judgment: "Judgment",
+  articulation: "Articulation",
+};
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -230,15 +230,12 @@ export default async function DashboardPage() {
                 className="flex items-center justify-between rounded-lg border border-border-default bg-surface p-4 transition-colors hover:border-border-strong"
               >
                 <div className="flex items-center gap-4">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-surface-muted font-mono text-sm text-primary-text">
-                    {scenario.block}
-                  </span>
                   <div>
                     <h3 className="font-medium text-text-primary">
                       {scenario.title}
                     </h3>
                     <div className="mt-1 flex items-center gap-2">
-                      <Badge>{BLOCK_LABELS[scenario.block]}</Badge>
+                      <Badge>{FAMILY_LABELS[scenario.family]}</Badge>
                       <Badge>{scenario.difficulty}</Badge>
                     </div>
                   </div>

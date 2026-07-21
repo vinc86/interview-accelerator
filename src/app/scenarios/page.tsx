@@ -8,11 +8,13 @@ export const metadata = {
   title: "Scenarios — Interview Accelerator",
 };
 
-const BLOCK_LABELS = {
-  A: "Diagnosis",
-  B: "Judgment",
-  C: "Articulation",
-} as const;
+const FAMILY_LABELS: Record<string, string> = {
+  diagnosis: "Diagnosis",
+  judgment: "Judgment",
+  articulation: "Articulation",
+};
+
+const FAMILIES = ["diagnosis", "judgment", "articulation"] as const;
 
 export default async function ScenariosPage() {
   const supabase = await createClient();
@@ -26,10 +28,10 @@ export default async function ScenariosPage() {
 
   const scenarios = await listScenarios(entitlements.hasAccelerator);
 
-  const groupedByBlock = {
-    A: scenarios.filter((s) => s.block === "A"),
-    B: scenarios.filter((s) => s.block === "B"),
-    C: scenarios.filter((s) => s.block === "C"),
+  const groupedByFamily = {
+    diagnosis: scenarios.filter((s) => s.family === "diagnosis"),
+    judgment: scenarios.filter((s) => s.family === "judgment"),
+    articulation: scenarios.filter((s) => s.family === "articulation"),
   };
 
   return (
@@ -49,23 +51,20 @@ export default async function ScenariosPage() {
         </div>
       ) : (
         <div className="space-y-12">
-          {(["A", "B", "C"] as const).map((block) => {
-            const blockScenarios = groupedByBlock[block];
-            if (blockScenarios.length === 0) return null;
+          {FAMILIES.map((family) => {
+            const familyScenarios = groupedByFamily[family];
+            if (familyScenarios.length === 0) return null;
 
             return (
-              <section key={block}>
+              <section key={family}>
                 <div className="mb-4 flex items-center gap-3">
-                  <span className="font-mono text-lg text-primary-text">
-                    {block}
-                  </span>
                   <h2 className="font-display text-xl text-text-primary">
-                    {BLOCK_LABELS[block]}
+                    {FAMILY_LABELS[family]}
                   </h2>
                 </div>
 
                 <div className="grid gap-4">
-                  {blockScenarios.map((scenario) => (
+                  {familyScenarios.map((scenario) => (
                     <Link
                       key={scenario.id}
                       href={`/scenarios/${scenario.id}`}

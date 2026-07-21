@@ -12,7 +12,7 @@ export type ContentType =
   | "quiz"
   | "warroom-incident";
 
-export type ScenarioBlock = "A" | "B" | "C";
+export type ContentFamily = "diagnosis" | "judgment" | "articulation";
 
 export type ExerciseType =
   | "ORDER"
@@ -40,7 +40,7 @@ export interface ContentMeta {
 
 export interface InterviewScenario extends ContentMeta {
   type: "interview-scenario";
-  block: ScenarioBlock;
+  family: ContentFamily;
   briefing: string;
   exercises: Exercise[];
   rubric?: Rubric;
@@ -126,7 +126,7 @@ export interface RubricCriterion {
   }[];
 }
 
-// PostMortem for InterviewScenario block A (optional, lighter structure)
+// PostMortem for InterviewScenario diagnosis family (optional, lighter structure)
 export interface PostMortem {
   summary: string;
   rootCause: string;
@@ -143,7 +143,7 @@ export interface TimelineEvent {
 }
 
 // ============================================================================
-// War Room Incident — Block A diagnosis scenarios
+// War Room Incident — diagnosis scenarios
 // ============================================================================
 
 export type IncidentLevel = "mid" | "senior";
@@ -364,7 +364,7 @@ export interface ContentIndex {
   scenarios: {
     id: string;
     title: string;
-    block: ScenarioBlock;
+    family: ContentFamily;
     difficulty: Difficulty;
     free: boolean;
   }[];

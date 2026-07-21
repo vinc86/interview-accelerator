@@ -24,11 +24,11 @@ export async function generateMetadata({
   }
 }
 
-const BLOCK_LABELS = {
-  A: "Diagnosis",
-  B: "Judgment",
-  C: "Articulation",
-} as const;
+const FAMILY_LABELS: Record<string, string> = {
+  diagnosis: "Diagnosis",
+  judgment: "Judgment",
+  articulation: "Articulation",
+};
 
 export default async function ScenarioPage({
   params,
@@ -67,10 +67,7 @@ export default async function ScenarioPage({
 
       <header className="mb-8 border-b border-border-default pb-8">
         <div className="flex items-center gap-3">
-          <span className="font-mono text-lg text-primary-text">
-            {scenario.block}
-          </span>
-          <Badge>{BLOCK_LABELS[scenario.block]}</Badge>
+          <Badge>{FAMILY_LABELS[scenario.family]}</Badge>
           <Badge>{scenario.difficulty}</Badge>
           {scenario.free && <Badge variant="success">Free</Badge>}
         </div>

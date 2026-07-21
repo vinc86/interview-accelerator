@@ -18,7 +18,7 @@ type ValidationResult = {
 };
 
 const VALID_TYPES = ["interview-scenario", "calibration-item", "calibration-ladder", "lesson", "quiz", "warroom-incident"];
-const VALID_BLOCKS = ["A", "B", "C"];
+const VALID_FAMILIES = ["diagnosis", "judgment", "articulation"];
 const VALID_DIFFICULTIES = ["junior", "mid", "senior", "staff"];
 const VALID_INCIDENT_LEVELS = ["mid", "senior"];
 const VALID_SEVERITIES = ["low", "medium", "high", "critical"];
@@ -68,8 +68,8 @@ function validateScenario(data: unknown, errors: string[], warnings: string[]) {
     errors.push("Missing or invalid 'title'");
   }
 
-  if (!scenario.block || !VALID_BLOCKS.includes(scenario.block as string)) {
-    errors.push(`Invalid 'block': must be one of ${VALID_BLOCKS.join(", ")}`);
+  if (!scenario.family || !VALID_FAMILIES.includes(scenario.family as string)) {
+    errors.push(`Invalid 'family': must be one of ${VALID_FAMILIES.join(", ")}`);
   }
 
   if (
@@ -99,12 +99,12 @@ function validateScenario(data: unknown, errors: string[], warnings: string[]) {
     warnings.push("Missing 'estimatedMinutes'");
   }
 
-  if (scenario.block === "C" && !scenario.rubric) {
-    warnings.push("Block C scenarios should have a rubric for verbal answers");
+  if (scenario.family === "articulation" && !scenario.rubric) {
+    warnings.push("Articulation scenarios should have a rubric for verbal answers");
   }
 
-  if (scenario.block === "A" && !scenario.postMortem) {
-    warnings.push("Block A scenarios should have a postMortem");
+  if (scenario.family === "diagnosis" && !scenario.postMortem) {
+    warnings.push("Diagnosis scenarios should have a postMortem");
   }
 }
 
